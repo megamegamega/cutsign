@@ -165,7 +165,7 @@ own InsightVM coverage flag), Qualys ThreatPROTECT and Security Blog posts (the 
 QID knowledge base itself needs a login, so a hand card's "nothing published" scanner row is
 corrected on the page the day Qualys prints one), Red Hat security data
 (errata), Tenable's plugin search (plugin ids and names), the Debian tracker, the Nuclei template
-tree, Emerging Threats open rules (Suricata sids), the SigmaHQ, Elastic and Splunk rule
+tree (every folder that holds CVE templates, not only `http/cves`), Emerging Threats open rules (Suricata sids), the SigmaHQ, Elastic and Splunk rule
 repositories (one GitHub code search per term — the legacy parser ANDs terms whatever "OR" says —
 the campaign name first, then the CVE ids, three a card, spaced 7 s apart so a sweep over every
 card stays under the API's ten a minute; a stated name's bracketed aliases are split into terms,
@@ -363,7 +363,9 @@ over seven days (`lib/shodan.js`), a ranking of the cards by how widespread thei
 the affected range to compare a banner against. It is a read of what the daily coverage check stored
 on the cards: the tab counts nothing itself, calls no model and spends no Shodan call. Two
 machine forms, `lib/exposureview.js`: `/exposure.json` (grouped by card, with notes and up to thirty
-days of counts per query) and `/exposure.tsv`, one query per line with a header, columns `card date
+days of counts per query, plus `scan_templates`: the public Nuclei template for each CVE that has one,
+KEV-listed first, with the command a reader runs against their own hosts; the tab and an AI card's page
+show the same under "Check your own hosts") and `/exposure.tsv`, one query per line with a header, columns `card date
 lane cves kev engine kind product check count count_7d_ago counted_at query url affected`; columns
 are only ever added at the end, and a field is never empty (a dash stands in), so
 `while IFS=$'\t' read -r …` and `awk -F'\t'` both keep their columns. The page prints a short bash

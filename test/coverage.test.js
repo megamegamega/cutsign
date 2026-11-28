@@ -8,7 +8,9 @@ import {
   nicknameTerms, tenablePlugins,
   feedItems, matchItems, qids, rapid7Flags, redhatSummary, nvdSummary, etSids, coverageTerms,
   checkCoverage, diffCoverage, coverageStale, staleDiscovered, coverageTable, RECHECK_MS, ghFailure, ghTerm, aliases,
+  NUCLEI_FOLDERS, nucleiTemplates, NUCLEI_ADVICE,
 } from '../lib/coverage.js';
+import { draftBody } from '../lib/carddraft.js';
 
 const CVE = 'CVE-2026-424242';
 const rss = (items) => `<?xml version="1.0"?><rss><channel><title>feed</title>${items.map((i) => `<item><title>${i.title}</title><link>${i.link}</link>${i.date ? `<pubDate>${i.date}</pubDate>` : ''}<description><![CDATA[${i.body || ''}]]></description></item>`).join('')}</channel></rss>`;
@@ -56,7 +58,7 @@ function fakeNet({ nvd = true, rapid7 = 'covered', redhat = 'errata', nuclei = f
     if (u.includes('rapid7.com/db/vulnerabilities')) return rapid7 === 'none' ? ok('<title>Rapid7 Vulnerability Database</title>') : ok(`<title>Thing: ${CVE} | Rapid7</title><script>{\\"has_rapid7_vm_coverage\\":${rapid7 === 'covered'},\\"msf_module_count\\":0}</script>`);
     if (u.includes('access.redhat.com')) return redhat === 'errata' ? ok(JSON.stringify({ threat_severity: 'Important', affected_release: [{ advisory: 'RHSA-2026:7' }] })) : redhat === 'none' ? miss() : ok(JSON.stringify({ package_state: [{ fix_state: 'Affected' }] }));
     if (u.includes('security-tracker.debian.org')) return ok(`<html><title>${CVE}</title><td>fixed</td></html>`);
-    if (u.includes('nuclei-templates')) return nuclei ? ok('id: x') : miss();
+    if (u.includes('nuclei-templates')) return typeof nuclei === 'function' ? nuclei(u, ok, miss) : nuclei ? ok('id: x') : miss();
     if (u.includes('emergingthreats.net')) return et ? ok(`alert http any any -> any any (msg:"ET EXPLOIT"; reference:cve,${CVE.slice(4)}; sid:2099001;)\n`) : new Response('', { status: 503 });
     if (u.includes('threatprotect.qualys.com')) return ok(rss(qualysItems), 'application/rss+xml');
     if (u.includes('blog.qualys.com')) return qualysBlogDown ? new Response('', { status: 503 }) : ok(rss(qualysBlogItems), 'application/rss+xml');
@@ -301,4 +303,75 @@ test('diff, staleness and the rendered table', () => {
   assert.match(html, /rule &lt;7&gt;/);
   assert.doesNotMatch(html, /<a href="https:\/\/q\.example\.test\/">/, '"nothing found" rows stay unlinked');
   assert.match(html, /2 published, 1 nothing found/);
+});
+
+// ---- Nuclei templates: every CVE folder, and what a card does with one -------------------------
+
+const nucleiLane = async (nuclei) => {
+  const net = fakeNet({ nuclei });
+  const cov = await checkCoverage({ cves: [CVE], fetchImpl: net, githubToken: '', ...quick });
+  return { cov, lane: byId(cov, `nuclei:${CVE}`), asked: net.calls.filter((u) => u.includes('nuclei-templates')) };
+};
+const inFolder = (folder) => (u, ok, miss) => (u.includes(`/main/${folder}/2026/${CVE}.yaml`) ? ok('id: x') : miss());
+
+test('Nuclei: the http folder is asked first and alone when it has the template; a template in any other CVE folder is found', async () => {
+  assert.deepEqual(NUCLEI_FOLDERS.map((f) => f.folder), ['http/cves', 'network/cves', 'javascript/cves', 'code/cves', 'headless/cves', 'dast/cves', 'websocket/cves', 'http/javascript/cves']);
+  const http = await nucleiLane(inFolder('http/cves'));
+  assert.deepEqual([http.lane.status, http.lane.detail, http.lane.url], ['published', 'template in nuclei-templates (main): http/cves', `https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2026/${CVE}.yaml`]);
+  assert.deepEqual(http.asked, [`https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/cves/2026/${CVE}.yaml`], 'one request when the usual folder has it');
+  for (const { folder } of NUCLEI_FOLDERS.slice(1)) {
+    const r = await nucleiLane(inFolder(folder));
+    assert.deepEqual([r.lane.status, r.lane.detail, r.lane.url], ['published', `template in nuclei-templates (main): ${folder}`, `https://github.com/projectdiscovery/nuclei-templates/blob/main/${folder}/2026/${CVE}.yaml`], folder);
+    assert.equal(r.asked.length, NUCLEI_FOLDERS.length); assert.ok(r.asked[0].includes('/main/http/cves/'), 'http first');
+  }
+  const none = await nucleiLane(false);
+  assert.equal(none.lane.status, 'nothing found'); assert.equal(none.asked.length, NUCLEI_FOLDERS.length, 'nothing found only after every folder said so');
+  assert.match(none.lane.detail, /^no template in any CVE folder \(http, network, javascript, code, headless, dast, websocket, http\/javascript\)$/);
+});
+
+test('Nuclei: a folder that cannot be read is a failed check, never "nothing found"; a template found elsewhere still counts', async () => {
+  const down = (folder, hit = null) => (u, ok, miss) => (u.includes(`/main/${folder}/`) ? new Response('', { status: 503 }) : hit && u.includes(`/main/${hit}/`) ? ok('id: x') : miss());
+  const first = await nucleiLane(down('http/cves'));
+  assert.deepEqual([first.lane.status, first.lane.detail, first.asked.length], ['check failed', 'HTTP 503 for http/cves', 1]);
+  const later = await nucleiLane(down('code/cves'));
+  assert.deepEqual([later.lane.status, later.lane.detail], ['check failed', 'HTTP 503 for code/cves']);
+  const found = await nucleiLane(down('code/cves', 'network/cves'));
+  assert.equal(found.lane.status, 'published'); assert.match(found.lane.url, /\/blob\/main\/network\/cves\//);
+  const thrown = await nucleiLane((u, ok, miss) => { if (u.includes('/main/dast/cves/')) throw new Error('socket hang up'); return miss(); });
+  assert.deepEqual([thrown.lane.status, thrown.lane.detail], ['check failed', 'socket hang up for dast/cves']);
+});
+
+test('Nuclei: a found template becomes a check for the reader\'s own hosts, with the flag its kind needs and a placeholder for the hosts', async () => {
+  const of = async (folder) => nucleiTemplates((await nucleiLane(inFolder(folder))).cov);
+  assert.deepEqual(await of('http/cves'), [{ cve: CVE, path: `http/cves/2026/${CVE}.yaml`, url: `https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2026/${CVE}.yaml`, flag: '', command: `nuclei -t http/cves/2026/${CVE}.yaml -l <your-hosts.txt>` }]);
+  assert.equal((await of('network/cves'))[0].command, `nuclei -t network/cves/2026/${CVE}.yaml -l <your-hosts.txt>`);
+  assert.equal((await of('http/javascript/cves'))[0].command, `nuclei -t http/javascript/cves/2026/${CVE}.yaml -l <your-hosts.txt>`);
+  assert.equal((await of('code/cves'))[0].command, `nuclei -t code/cves/2026/${CVE}.yaml -code -l <your-hosts.txt>`);
+  assert.equal((await of('headless/cves'))[0].command, `nuclei -t headless/cves/2026/${CVE}.yaml -headless -l <your-hosts.txt>`);
+  assert.equal((await of('dast/cves'))[0].command, `nuclei -t dast/cves/2026/${CVE}.yaml -dast -l <your-hosts.txt>`);
+  assert.deepEqual(nucleiTemplates((await nucleiLane(false)).cov), [], 'nothing found: nothing to run');
+  assert.deepEqual(nucleiTemplates(null), []);
+  // a check stored before the folder was named reads the same; a link that is not a template path is not run
+  const stored = (url, status = 'published') => ({ lanes: [{ id: `nuclei:${CVE}`, status, detail: 'template in nuclei-templates (main)', url }] });
+  assert.equal(nucleiTemplates(stored(`https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2026/${CVE}.yaml`))[0].path, `http/cves/2026/${CVE}.yaml`);
+  assert.deepEqual(nucleiTemplates(stored('https://github.com/projectdiscovery/nuclei-templates/tree/main/http/cves/2026')), []);
+  assert.deepEqual(nucleiTemplates(stored(`https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2026/${CVE}.yaml; rm -rf x`)), [], 'nothing after the file name reaches a command');
+  assert.deepEqual(nucleiTemplates(stored(`https://github.com/someone-else/nuclei-templates/blob/main/http/cves/2026/${CVE}.yaml`)), [], 'only the project\'s own repository');
+  assert.deepEqual(nucleiTemplates(stored(`https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2026/${CVE}.yaml`, 'check failed')), []);
+  assert.match(NUCLEI_ADVICE, /only against systems you own or are authorised to test/); assert.match(NUCLEI_ADVICE, /read the template first/); assert.match(NUCLEI_ADVICE, /anyone can run the same check/);
+});
+
+test('Nuclei: a template appearing is said with what it means; an AI card page says what to do with it, and says nothing without one', async () => {
+  const before = (await nucleiLane(false)).cov; const after = (await nucleiLane(inFolder('javascript/cves'))).cov;
+  assert.deepEqual(diffCoverage(before, after).filter((x) => x.includes('Nuclei')), [`Nuclei template · ${CVE}: nothing found → published (template in nuclei-templates (main): javascript/cves). Anyone can now scan for this: check your own hosts first (Exposure tab)`]);
+  assert.deepEqual(diffCoverage(after, after), []);
+  const row = (coverage) => ({ id: 'd1', version: 1, status: 'promoted', promoted_slug: 'widgetry-2026', score: 9, reasons: [], created_at: '2026-10-28T13:00:00Z', title: 'Widgetry RCE', draft: { title: 'Widgetry RCE', lane: 'Patch now', verdict: 'Patch today.', cves: [CVE], coverage } });
+  const page = draftBody(row(after), { published: true });
+  const at = page.indexOf('<h3>Check your own hosts</h3>');
+  assert.ok(at > 0 && at < page.indexOf('<h3>Detection coverage — checked automatically</h3>'), 'above the coverage table');
+  assert.ok(page.includes(`A public Nuclei template exists for <a href="https://github.com/projectdiscovery/nuclei-templates/blob/main/javascript/cves/2026/${CVE}.yaml">${CVE}</a>.`));
+  assert.ok(page.includes(`<pre>nuclei -t javascript/cves/2026/${CVE}.yaml -l &lt;your-hosts.txt&gt;</pre>`), 'the placeholder is escaped, not a tag');
+  assert.ok(page.includes('Run it only against systems you own or are authorised to test'));
+  assert.ok(!draftBody(row(before), { published: true }).includes('Check your own hosts'));
+  assert.ok(!draftBody(row(null), { published: true }).includes('Check your own hosts'));
 });

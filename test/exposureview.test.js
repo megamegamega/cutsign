@@ -57,7 +57,8 @@ test('exposureReport: active cards with queries, newest first; cards without que
   assert.match(r.without_queries.find((c) => c.card === 'phish-2026').why, /No CVE in this campaign/);
   assert.equal(r.without_queries.find((c) => c.card === 'new-2026').why, 'Not checked yet.');
   assert.ok(!JSON.stringify(r).includes('old-2026'));
-  assert.deepEqual(r.totals, { cards: 2, queries: 7, counted: 3, cards_without_queries: 2 });
+  assert.deepEqual(r.totals, { cards: 2, queries: 7, counted: 3, cards_without_queries: 2, scan_templates: 0 });
+  assert.deepEqual(r.scan_templates, []);
   assert.equal(r.cards[1].url, 'https://cutsign.example.test/cards/widget-rce-2026');
   assert.deepEqual(r.cards[1].kev, ['CVE-2026-1000']);
   assert.deepEqual(r.tsv_columns, TSV_COLUMNS);
@@ -224,4 +225,44 @@ test('wiring: every tab bar has the Exposure tab, and the three routes exist', (
   assert.equal(dest('/exposure'), '/api/page?view=exposure');
   assert.equal(dest('/exposure.json'), '/api/page?view=exposure&format=json');
   assert.equal(dest('/exposure.tsv'), '/api/page?view=exposure&format=tsv');
+});
+
+test('scan templates: a card\'s public Nuclei templates are listed for the reader\'s own hosts, KEV-listed first, on the page and in the JSON; the table is unchanged', () => {
+  const tpl = (cve, folder = 'http/cves', status = 'published') => ({ id: `nuclei:${cve}`, category: 'Community', name: `Nuclei template · ${cve}`, status, detail: 'x',
+    url: status === 'published' ? `https://github.com/projectdiscovery/nuclei-templates/blob/main/${folder}/2026/${cve}.yaml` : 'https://github.com/projectdiscovery/nuclei-templates/tree/main/http/cves/2026' });
+  const cov = {
+    ...COVERAGE,
+    'widget-rce-2026': { ...COVERAGE['widget-rce-2026'], lanes: [tpl('CVE-2026-1001', 'code/cves'), tpl('CVE-2026-1000')] },
+    'gizmo-2026': { ...COVERAGE['gizmo-2026'], lanes: [tpl('CVE-2026-2000', 'network/cves'), tpl('CVE-2026-1000')] }, // names the other card's KEV-listed CVE too
+    'phish-2026': { ...COVERAGE['phish-2026'], lanes: [tpl('CVE-2026-5000', 'http/cves', 'nothing found')] },
+    'old-2026': { ...COVERAGE['old-2026'], lanes: [tpl('CVE-2026-3000')] },
+  };
+  const opts = { coverageOf: (c) => cov[c.slug] || null, kevOf: (c) => (c.slug === 'widget-rce-2026' ? { 'CVE-2026-1000': { date_added: '2026-11-11' } } : {}), base: 'https://cutsign.example.test', now: Date.parse('2026-11-13T12:00:00Z') };
+  const r = exposureReport(CARDS, opts);
+  assert.equal(r.totals.scan_templates, 3);
+  assert.deepEqual(r.scan_templates.map((x) => [x.cve, x.kev, x.cards.map((c) => c.card).join('+'), x.command]), [
+    ['CVE-2026-1000', true, 'gizmo-2026+widget-rce-2026', 'nuclei -t http/cves/2026/CVE-2026-1000.yaml -l <your-hosts.txt>'],
+    ['CVE-2026-2000', false, 'gizmo-2026', 'nuclei -t network/cves/2026/CVE-2026-2000.yaml -l <your-hosts.txt>'],
+    ['CVE-2026-1001', false, 'widget-rce-2026', 'nuclei -t code/cves/2026/CVE-2026-1001.yaml -code -l <your-hosts.txt>'],
+  ], 'one entry per CVE with every card that names it, KEV-listed first (listed by either card), then the newest card; an archived card and a CVE with no template are not listed');
+  assert.deepEqual(r.scan_templates[2], { cve: 'CVE-2026-1001', kev: false, template: 'code/cves/2026/CVE-2026-1001.yaml', template_url: 'https://github.com/projectdiscovery/nuclei-templates/blob/main/code/cves/2026/CVE-2026-1001.yaml',
+    command: 'nuclei -t code/cves/2026/CVE-2026-1001.yaml -code -l <your-hosts.txt>', cards: [{ card: 'widget-rce-2026', title: 'Widget Server RCE exploited', date: '2026-11-10', url: 'https://cutsign.example.test/cards/widget-rce-2026' }] });
+  assert.match(r.scan_templates_note, /only against systems you own or are authorised to test/);
+  // everything else in the report is what it was, and so is the table a script reads
+  const plain = exposureReport(CARDS, { ...opts, coverageOf: (c) => COVERAGE[c.slug] || null });
+  const strip = ({ scan_templates, scan_templates_note, totals, ...rest }) => ({ ...rest, totals: { ...totals, scan_templates: 0 } });
+  assert.deepEqual(strip(r), strip(plain));
+  assert.equal(exposureTsv(r), exposureTsv(plain));
+
+  const html = exposureBody(r, { base: 'https://cutsign.example.test' });
+  const sec = html.slice(html.indexOf('Check your own hosts'), html.indexOf('By card, newest first'));
+  assert.ok(html.indexOf('Most widespread') < html.indexOf('Check your own hosts') && sec.length > 0);
+  assert.match(sec, /3 CVEs on active cards have a public Nuclei template, KEV-listed first\./);
+  assert.ok(sec.includes('<span class="xp-kev">CVE-2026-1000 (KEV)</span>') && sec.includes('<span class="">CVE-2026-2000</span>'));
+  assert.ok(sec.includes('<code>nuclei -t code/cves/2026/CVE-2026-1001.yaml -code -l &lt;your-hosts.txt&gt;</code>'));
+  assert.ok(sec.includes('Run it only against systems you own or are authorised to test'));
+  assert.ok(sec.indexOf('CVE-2026-1000') < sec.indexOf('CVE-2026-2000') && sec.indexOf('CVE-2026-2000') < sec.indexOf('CVE-2026-1001'));
+  assert.equal(sec.split('CVE-2026-1000 (KEV)').length, 2, 'the CVE two cards name is one row');
+  assert.ok(sec.includes('<a href="https://cutsign.example.test/cards/gizmo-2026.html">Gizmo auth bypass</a><br><a href="https://cutsign.example.test/cards/widget-rce-2026">Widget Server RCE exploited</a>'), 'with both cards');
+  assert.ok(!exposureBody(plain, { base: 'https://cutsign.example.test' }).includes('Check your own hosts'), 'no template, no section');
 });
