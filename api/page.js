@@ -7,7 +7,7 @@
 
 import { supabaseStore } from '../lib/db.js';
 import { buildDigestData, renderHtml, exposureBox, defang, dedupeEvents } from '../lib/render.js';
-import { CARDS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS } from '../lib/cards.js';
+import { CARDS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor } from '../lib/cards.js';
 import { LOG_SOURCE_KEYS, logSourceKeys } from '../lib/logsources.js';
 import { PROPOSAL_SHAPES } from '../lib/schemas.js';
 import { draftBody } from '../lib/carddraft.js';
@@ -589,7 +589,8 @@ export default async function handler(req, res) {
       // the re-issue draft is folded into the hand-written card page by lifecycle.js: the new lane and
       // verdict, what changed since the card's as-of date, the timeline after it; the draft page has the rest
       const reissueOf = (c) => {
-        const x = drafts.find((r) => (r.reasons || []).includes(`re-issue of card ${c.slug}`));
+        // only a draft written after the card's as-of date: a hand re-issue supersedes the older ones
+        const x = reissueDraftFor(c, drafts);
         if (!x) return null;
         const d = x.draft || {};
         return { id: x.id, version: x.version || 1, created_at: x.created_at, as_of: String(x.created_at).slice(0, 10), url: `/?view=draft&id=${x.id}`,

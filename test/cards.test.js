@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { CARDS, STATUSES, cardByStory, cardForStory, cardByCve, activeCards, archiveCandidates, cardIndex, slugFor, aiCard, publishedRows, PUBLISHED_MAX, ARCHIVED_MAX, SHORT_COLUMNS } from "../lib/cards.js";
+import { CARDS, STATUSES, cardByStory, cardForStory, cardByCve, activeCards, archiveCandidates, cardIndex, slugFor, aiCard, publishedRows, PUBLISHED_MAX, ARCHIVED_MAX, SHORT_COLUMNS, reissueDraftFor } from "../lib/cards.js";
 import { memoryStore } from '../lib/store-memory.js';
 import { ESQL_ALLOW } from '../lib/lint.js';
 
@@ -246,4 +246,19 @@ test('the page handler reads the cards in full only in the views that show card 
   assert.ok(page.includes("columns: 'id,thread_ids,version,surfaced_at'"));
   const chips = page.slice(at('const verdictChip = '), at('const updateChip = '));
   assert.deepEqual([...new Set([...chips.matchAll(/\b(?:c|x)\.(\w+)/g)].map((m) => m[1]))].sort(), ['id', 'source', 'thread_ids', 'url', 'version']);
+});
+
+test('a hand re-issue supersedes older AI re-issue drafts: only a draft written after the card\'s as-of date is folded in', () => {
+  const card = { slug: 'widget-2026', date: '2026-11-29' };
+  const row = (id, created_at, slug = 'widget-2026') => ({ id, created_at, status: 'draft', reasons: [`re-issue of card ${slug}`] });
+  // written earlier the same day the card was re-issued, or before: the card is newer, nothing is shown
+  assert.equal(reissueDraftFor(card, [row('same-day', '2026-11-29T13:05:00Z'), row('older', '2026-11-19T08:00:00Z')]), null);
+  // written after the card's date: shown, as before
+  assert.equal(reissueDraftFor(card, [row('older', '2026-11-19T08:00:00Z'), row('newer', '2026-11-30T09:00:00Z')]).id, 'newer');
+  // another card's draft, a row with no reasons and an empty list are never this card's
+  assert.equal(reissueDraftFor(card, [row('other', '2026-12-01T00:00:00Z', 'other-2026'), { id: 'bare', created_at: '2026-12-01T00:00:00Z' }]), null);
+  assert.equal(reissueDraftFor(card, undefined), null);
+  // the page handler takes its re-issue from this rule, not its own match
+  const page = readFileSync(new URL('../api/page.js', import.meta.url), 'utf8');
+  assert.ok(page.includes('const x = reissueDraftFor(c, drafts);'));
 });
