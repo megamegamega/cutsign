@@ -95,11 +95,11 @@ a{color:var(--ink)}
     <span class="tag">CISA KEV · federal due Oct 29</span>
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">Mass probing underway</span>
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">EOL lines: source-only backports</span>
-    <span class="asof">as of 2026-10-28</span>
+    <span class="asof">as of 2026-11-29 · re-issued</span>
   </div>
   <div class="inner">
     <h1>PHP2Shell emergency release</h1>
-    <p class="sub">Two unauthenticated RCE flaws in the PHP engine — <span class="v">CVE-2026-109618</span> / <span class="v">CVE-2026-109619</span>, CVSS 4.0 9.2 — leaked ahead of coordinated disclosure, patched in an emergency release October 21. Cloudflare has observed millions of exploitation attempts, some delivering the Mirai-derived <b>Potassium</b> botnet; watchTowr has observed in-the-wild exploitation of both CVEs. <b>As of Oct 26 exploitation is confirmed working, not just scanning:</b> researchers took over an Apache mod_php honeypot, a European government entity was compromised with agentic-AI post-exploitation, and Mirai operators plus ASLR-bypass exploits have joined. <b>CISA listed both CVEs in KEV on Oct 26</b> (federal remediation due Oct 29, forensic-triage flag set); on Oct 27 industrial vendors — Siemens, Schneider Electric, ABB, Johnson Controls, Belden, HMS, Wibu-Systems — confirmed PHP-based OT/ICS products affected, Belden NetModule NRSW without a patch.</p>
+    <p class="sub">Two unauthenticated RCE flaws in the PHP engine — <span class="v">CVE-2026-109618</span> / <span class="v">CVE-2026-109619</span>, CVSS 4.0 9.2 — leaked ahead of coordinated disclosure, patched in an emergency release October 21. Cloudflare has observed millions of exploitation attempts, some delivering the Mirai-derived <b>Potassium</b> botnet; watchTowr has observed in-the-wild exploitation of both CVEs. <b>As of Oct 26 exploitation is confirmed working, not just scanning:</b> researchers took over an Apache mod_php honeypot, a European government entity was compromised with agentic-AI post-exploitation, and Mirai operators plus ASLR-bypass exploits have joined. <b>CISA listed both CVEs in KEV on Oct 26</b> (federal remediation due Oct 29, forensic-triage flag set); on Oct 27 industrial vendors — Siemens, Schneider Electric, ABB, Johnson Controls, Belden, HMS, Wibu-Systems — confirmed PHP-based OT/ICS products affected, Belden NetModule NRSW without a patch. <b>Since then, network appliances are confirmed targets:</b> Palo Alto confirmed exploitation of internet-exposed PAN-OS management interfaces (advisory updated Oct 29), chained with the Linux kernel root flaw Fragnesia, <span class="v">CVE-2026-46300</span> (KEV Oct 28); Check Point confirmed exploitation of Mobile Access gateways Oct 30 to Nov 4, chained with the Gaia root flaw <span class="v">CVE-2026-123039</span> and ending in a destructive ESXi wiper. PHP's Nov 19 security releases also fix the follow-up flaw <span class="v">CVE-2026-115560</span>.</p>
 
     <div class="cl">
       <span>On Cutsign:</span>
@@ -113,20 +113,21 @@ a{color:var(--ink)}
       <a href="/?q=php2shell">news &amp; updates (live)</a>
     </div>
 
-    <p class="verdict"><b>Verdict: patch outside the normal cycle, and hunt while you patch.</b> Unauthenticated RCE in the engine that runs most of the web, with exploitation observed in the wild and mass probing underway — this does not wait for the monthly window. Successful compromises are now confirmed (Oct 24–26) — treat unpatched internet-facing PHP as presumed targeted, and hunt back to Oct 20 when the details leaked. PHP 7.4 / 8.0 / 8.1 get no binary release — official source-backport branches and distro packages are the only routes, and migration is the real fix. The PHP team published <b>official interim mitigations</b> (below) for installations that cannot patch today. Hunting behaviors are published and concrete, which makes this one of the rare patch events that is also immediately huntable.</p>
+    <p class="verdict"><b>Verdict: patch outside the normal cycle, and hunt while you patch.</b> Unauthenticated RCE in the engine that runs most of the web, with exploitation observed in the wild and mass probing underway — this does not wait for the monthly window. Successful compromises are now confirmed (Oct 24–26) — treat unpatched internet-facing PHP as presumed targeted, and hunt back to Oct 20 when the details leaked. PHP 7.4 / 8.0 / 8.1 get no binary release — official source-backport branches and distro packages are the only routes, and migration is the real fix. The PHP team published <b>official interim mitigations</b> (below) for installations that cannot patch today. Hunting behaviors are published and concrete, which makes this one of the rare patch events that is also immediately huntable. <b>As of Nov 29:</b> move PHP to the Nov 19 releases, which also close CVE-2026-115560, and treat PAN-OS and Check Point Mobile Access fixes as part of this event — both were compromised through PHP2Shell plus a local root flaw.</p>
 
     <h2>30-second read</h2>
     <p>Both flaws are use-after-frees in PHP core (session upload-progress handling and fatal-error paths), reachable without authentication. Observed exploitation recycles PHP workers, leaks memory through <code>PHPSESSID</code> cookies, and abuses session upload-progress handling to run shell commands; the observed exploit targets Apache mod_php, and exploitation is easier where session upload-progress is enabled. Some attempts fetch a Potassium loader from <span class="v">92.118.112[.]100</span>.</p>
 
-    <h2>Fixed versions — October 21, 2026</h2>
+    <h2>Fixed versions — November 19, 2026 (PHP2Shell first fixed October 21)</h2>
     <table>
       <tr><th>Line</th><th>Upgrade to</th><th>Note</th></tr>
-      <tr><td>8.5</td><td><span class="v">8.5.12</span></td><td rowspan="4">supported lines, all fixed in the emergency release</td></tr>
-      <tr><td>8.4</td><td><span class="v">8.4.27</span></td></tr>
-      <tr><td>8.3</td><td><span class="v">8.3.36</span></td></tr>
-      <tr><td>8.2</td><td><span class="v">8.2.35</span></td></tr>
+      <tr><td>8.6</td><td><span class="v">8.6.0</span></td><td>new line, released Nov 19 with all the fixes below</td></tr>
+      <tr><td>8.5</td><td><span class="v">8.5.13</span></td><td rowspan="4">Nov 19 security releases: fix the follow-up flaw CVE-2026-115560 among others. PHP2Shell itself was fixed Oct 21 in 8.5.12 / 8.4.27 / 8.3.36 / 8.2.35</td></tr>
+      <tr><td>8.4</td><td><span class="v">8.4.28</span></td></tr>
+      <tr><td>8.3</td><td><span class="v">8.3.37</span></td></tr>
+      <tr><td>8.2</td><td><span class="v">8.2.36</span></td></tr>
       <tr><td>8.1 / 8.0 / 7.4</td><td><span class="bad">no binary release</span></td><td>EOL — official <b>minimal source-backport branches</b> exist on github.com/php/php-src (<span class="v">PHP-7.4-CVE-2026-109618-109619</span> etc.) for build-from-source; otherwise distro/vendor backports (e.g. Plesk shipped one). Affected code reaches back to PHP 5.4</td></tr>
-      <tr><td colspan="3" class="src">8.2 itself reaches EOL December 31, 2026 — patching to 8.2.35 buys ten weeks, not a destination. Linux distros and LTS vendors received patches in advance; check vendor packages.</td></tr>
+      <tr><td colspan="3" class="src">8.2 itself reaches EOL December 31, 2026 — patching to 8.2.36 buys about a month, not a destination. Linux distros and LTS vendors received patches in advance; check vendor packages.</td></tr>
     </table>
 
     <h2>Official mitigations (php.net) — if you cannot patch today</h2>
@@ -149,6 +150,7 @@ post_max_size = 8M                    ; (32M if uploads needed); upload_max_file
 # Do NOT use RLIMIT_AS / RLIMIT_DATA — they can trigger the vulnerable allocation failure.
 
 </pre>
+    <p class="src">As of the Nov 19 releases, session upload-progress is off by default, but an explicit setting in config overrides that; PHP still recommends <code>session.upload_progress.enabled=0</code> wherever the feature isn't needed, set by an admin rather than <code>ini_set()</code>.</p>
 
     <div class="cols">
       <div>
@@ -157,12 +159,13 @@ post_max_size = 8M                    ; (32M if uploads needed); upload_max_file
           <li class="bad">Internet-facing PHP below the fixed versions — the probing is indiscriminate</li>
           <li class="bad">PHP 7.4 / 8.0 / 8.1 or older anywhere, without a distro backport</li>
           <li class="bad">Session upload-progress enabled and/or Apache mod_php (the observed exploit's target)</li>
+          <li class="bad">Internet-exposed PAN-OS management interfaces or Check Point Mobile Access gateways not on the vendor's fixed builds — both confirmed exploited</li>
         </ul>
       </div>
       <div>
         <h2>Not exposed if</h2>
         <ul>
-          <li class="ok">PHP 8.2.35 / 8.3.36 / 8.4.27 / 8.5.12 or later</li>
+          <li class="ok">PHP 8.2.35 / 8.3.36 / 8.4.27 / 8.5.12 or later for PHP2Shell; 8.2.36 / 8.3.37 / 8.4.28 / 8.5.13 / 8.6.0 also close CVE-2026-115560</li>
           <li class="ok">A distribution backport patch is applied (verify by changelog, not version string)</li>
         </ul>
       </div>
@@ -175,12 +178,13 @@ post_max_size = 8M                    ; (32M if uploads needed); upload_max_file
       <li>Unexplained PHP worker churn / recycling</li>
       <li>PHP worker processes (<code>php-fpm</code>, <code>php-cgi</code>, <code>httpd</code>, <code>apache2</code>) spawning shells, interpreters, or download tools; new webshells, cron jobs, accounts</li>
       <li>Outbound fetches to <span class="v">92.118.112[.]100</span> and the campaign infrastructure — raw values on the <a href="/?view=iocs#s-d3d16df5">IoC card</a> (20 indicators)</li>
+      <li>On PAN-OS and Check Point gateways: new root processes or files after portal or management requests. Check Point names the TSGA backdoor, TSProxy, PHP webshells and the <code>destroy_v6</code> ESXi wiper — indicators in <a href="https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/">Check Point Research</a></li>
     </ul>
 
-    <h2>Detection coverage — as of Oct 28</h2>
+    <h2>Detection coverage — as of Nov 29</h2>
     <table>
       <tr><th>Category</th><th>Vendor</th><th>Status</th></tr>
-      <tr><td>Vendor</td><td><a href="https://www.php.net/archive/2026.php#2026-10-21-5">PHP project</a></td><td><span class="ok">Emergency release + mitigations</span> — fixed versions Oct 21 14:00 UTC; <b>official interim mitigations published</b> (section below); minimal source-backport branches for EOL 7.4/8.0/8.1; distros and LTS vendors received patches in advance; GHSA advisories for <a href="https://github.com/php/php-src/security/advisories/GHSA-w8hw-w9fx-j79w">-109618</a> / <a href="https://github.com/php/php-src/security/advisories/GHSA-6wmf-4rv5-p3rp">-109619</a>; follow-up advisory CVE-2026-115560 issued Oct 23</td></tr>
+      <tr><td>Vendor</td><td><a href="https://www.php.net/archive/2026.php#2026-10-21-5">PHP project</a></td><td><span class="ok">Emergency release + mitigations</span> — fixed versions Oct 21 14:00 UTC; <b>official interim mitigations published</b> (section below); minimal source-backport branches for EOL 7.4/8.0/8.1; distros and LTS vendors received patches in advance; GHSA advisories for <a href="https://github.com/php/php-src/security/advisories/GHSA-w8hw-w9fx-j79w">-109618</a> / <a href="https://github.com/php/php-src/security/advisories/GHSA-6wmf-4rv5-p3rp">-109619</a>; follow-up advisory CVE-2026-115560 issued Oct 23 and <b>fixed Nov 19</b> in 8.2.36 / 8.3.37 / 8.4.28 / 8.5.13 / 8.6.0 (<a href="https://github.com/php/php-src/security/advisories/GHSA-658j-r8rw-q6mx">GHSA-658j-r8rw-q6mx</a>, CVSS 4.0 9.2)</td></tr>
       <tr><td rowspan="2">VM scanners</td><td><a href="https://www.tenable.com/blog/php2shell-cve-2026-109618-cve-2026-109619-frequently-asked-questions-about-critical-php-remote">Tenable</a></td><td><span class="ok">FAQ published</span> for both CVEs; plugin IDs not confirmed in public reporting — check the plugin feed for the version checks</td></tr>
       <tr><td>Qualys / Rapid7</td><td><span class="bad">Nothing published</span> found — verify QID / InsightVM content directly</td></tr>
       <tr><td>Hunting content</td><td><a href="https://www.huntress.com/blog/php2shell-leaked-critical-php-vulnerabilities">Huntress</a> / <a href="https://watchtowr.com/intelligence/php-remote-code-execution-php2shell/">watchTowr</a> / <a href="https://www.wiz.io/blog/php2shell-php-rce">Wiz</a></td><td><span class="ok">Published</span> — Huntress process-spawn guidance (Florian Roth's process-watcher for Linux without EDR) with Sigma/YARA promised to <code>huntresslabs/threat-intel</code>; watchTowr reproduction + ITW reporting; Wiz behavior write-up (the hunt list above)</td></tr>
@@ -188,8 +192,9 @@ post_max_size = 8M                    ; (32M if uploads needed); upload_max_file
       <tr><td><a href="https://www.akamai.com/blog/security-research/critical-remote-code-execution-vulnerabilities-php-core">Akamai</a></td><td><span class="ok">Rule shipped</span> — Adaptive Security Engine <span class="v">3000991 v1</span> "PHP Remote Code Execution Attack Detected" covers both CVEs; existing command-injection rules catch weaponized payloads. Verify active and blocking on every hostname — default status not stated</td></tr>
       <tr><td><a href="https://community.emergingthreats.net/t/detection-coverage-php2shell-cve-2026-109618-and-cve-2026-109619/3488">Emerging Threats</a></td><td><span class="ok">IDS signatures published</span> for both CVEs (Suricata/Snort rule coverage thread)</td></tr>
       <tr><td>Exposure</td><td><a href="https://censys.com/advisory/cve-2026-109618-cve-2026-109619/">Censys</a></td><td><span class="ok">Live advisory</span> with exposure search for internet-facing PHP</td></tr>
-      <tr><td>Vendor impact</td><td><a href="https://security.paloaltonetworks.com/CVE-2026-109618">Palo Alto</a></td><td><span class="ok">Statement</span>: not aware of exploitation against PAN products</td></tr>
-      <tr><td>KEV</td><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA</a></td><td><span class="ok">Listed Oct 26</span> — both CVEs (<a href="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json">catalog entries</a>: "PHP Memory Corruption" / "PHP Stale Internal Request-State"); federal due date <b>Oct 29</b> under BOD 26-04; <b>forensic-triage flag: Yes</b> (CISA expects triage of exposed hosts, not patch-and-forget); ransomware use: unknown. CISA's <a href="https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching">Oct 21 alert</a> (revised Oct 23 and 26) adds a <b>Sigma rule</b> and says organizations that cannot patch, or still run PHP ≤8.1, should take PHP systems offline until patched</td></tr>
+      <tr><td rowspan="2">Vendor impact</td><td><a href="https://security.paloaltonetworks.com/CVE-2026-109618">Palo Alto</a></td><td><span class="bad">Exploited</span>: confirmed against internet-exposed PAN-OS management interfaces (advisory updated Oct 29); fixed PAN-OS hotfixes for 10.2, 11.1, 11.2, 12.1 and 12.2 shipped Oct 25–29 (e.g. PAN-OS <span class="v">12.2.4-h1</span>). The root step, Fragnesia (CVE-2026-46300), is fixed in <a href="https://security.paloaltonetworks.com/PAN-SA-2026-0015">bulletin PAN-SA-2026-0015</a>, Nov 24 (e.g. PAN-OS <span class="v">12.2.4-h3</span>); Palo Alto says it is only reachable after PHP2Shell</td></tr>
+      <tr><td><a href="https://blog.checkpoint.com/?p=249830">Check Point</a></td><td><span class="bad">Exploited</span>: Security Gateways running Mobile Access (R80 to R82.20, plus some Spark lines) Oct 30 to Nov 4, chained with Gaia root flaw CVE-2026-123039; fix is the November Jumbo Hotfix (support articles <span class="v">sk1000302</span> and <span class="v">sk1000362</span>, not opened here)</td></tr>
+      <tr><td>KEV</td><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA</a></td><td><span class="ok">Listed Oct 26</span> — both CVEs (<a href="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json">catalog entries</a>: "PHP Memory Corruption" / "PHP Stale Internal Request-State"); federal due date <b>Oct 29</b> under BOD 26-04; <b>forensic-triage flag: Yes</b> (CISA expects triage of exposed hosts, not patch-and-forget); ransomware use: unknown. CISA's <a href="https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching">Oct 21 alert</a> (revised Oct 23 and 26) adds a <b>Sigma rule</b> and says organizations that cannot patch, or still run PHP ≤8.1, should take PHP systems offline until patched. Chained flaws: Fragnesia CVE-2026-46300 added Oct 28 (CISA bulletin); Check Point CVE-2026-123039 added Nov 13 per Security Affairs, not confirmed on cisa.gov. CVE-2026-115560 not seen in CISA's KEV bulletins through Nov 17</td></tr>
     </table>
 
     <div class="cols">
@@ -201,6 +206,7 @@ post_max_size = 8M                    ; (32M if uploads needed); upload_max_file
           <li>Inventory where session upload-progress is enabled and where mod_php still runs</li>
           <li>Container images bundling PHP need rebuilds, same as any runtime flaw</li>
           <li>OT/ICS: check Siemens, Schneider Electric, ABB, Johnson Controls, Belden, HMS and Wibu-Systems advisories for PHP-based products; PHP is often embedded and not visible to a version scan</li>
+          <li>PAN-OS: apply the fixed hotfix and the PAN-SA-2026-0015 build. Check Point: install the November Jumbo Hotfix. Then hunt those gateways back to Oct 20</li>
         </ul>
       </div>
       <div>
@@ -210,6 +216,7 @@ post_max_size = 8M                    ; (32M if uploads needed); upload_max_file
           <li>Confirmed successful compromises — <b>triggered Oct 24–26</b> (honeypot takeover, European government entity); unpatched internet-facing PHP is now a presumed-targeted asset, not a patch-cycle item</li>
           <li>CISA KEV listing — <b>triggered Oct 26</b>, both CVEs; federal due date Oct 29, forensic-triage flag set</li>
           <li>Confirmed exploitation of a PHP-based OT/ICS product (vendor advisories now list affected products; Belden NetModule NRSW has no patch — vendor says disable its web interface)</li>
+          <li>Confirmed exploitation of network appliances — <b>triggered</b> Oct 29 (Palo Alto PAN-OS) and Oct 30 to Nov 4 (Check Point Mobile Access, destructive wiper)</li>
           <li>Potassium botnet capability reports beyond Mirai-standard DDoS</li>
         </ul>
       </div>
@@ -333,6 +340,14 @@ FROM logs-*
       <li><span class="d">Oct 24–26</span><span><b>Exploitation confirmed working:</b> researchers compromise an Apache mod_php honeypot; a European government entity is reported compromised via PHP2Shell with agentic-AI post-exploitation; Mirai botnet operators join and ASLR-bypass exploits emerge (SecurityWeek, BleepingComputer, The Hacker News). CVE-2026-115560 remains unpatched — the <code>session.upload_progress.enabled=0</code> mitigation stands</span></li>
       <li><span class="d">Oct 26</span><span><b>CISA adds both CVEs to KEV</b> (due Oct 29, forensic-triage flag) and revises its alert: patch now, take unpatchable or ≤8.1 PHP systems offline, Sigma rule attached</span></li>
       <li><span class="d">Oct 27</span><span>Industrial vendors (Siemens, Schneider Electric, ABB, Johnson Controls, Belden, HMS, Wibu-Systems) publish advisories listing affected PHP-based OT/ICS products; Belden NetModule NRSW has no patch (SecurityWeek). CVE-2026-115560 still mitigation-only</span></li>
+      <li><span class="d">Oct 28</span><span>CISA adds the Linux kernel root flaw Fragnesia, <span class="v">CVE-2026-46300</span>, to KEV</span></li>
+      <li><span class="d">Oct 29</span><span>Palo Alto updates its advisory: PHP2Shell exploited against internet-exposed PAN-OS management interfaces; fixed hotfixes shipped Oct 25–29</span></li>
+      <li><span class="d">Oct 30–Nov 4</span><span>Check Point Mobile Access gateways exploited through PHP2Shell plus Gaia root flaw <span class="v">CVE-2026-123039</span>; TSGA backdoor, TSProxy, webshells and the <code>destroy_v6</code> ESXi wiper (destructive, not ransomware)</span></li>
+      <li><span class="d">Nov 12</span><span>Check Point publishes its findings and the November Jumbo Hotfix guidance</span></li>
+      <li><span class="d">Nov 13</span><span>CVE-2026-123039 added to KEV, as reported by Security Affairs</span></li>
+      <li><span class="d">Nov 19</span><span>PHP 8.6.0 / 8.5.13 / 8.4.28 / 8.3.37 / 8.2.36 security releases fix CVE-2026-115560 among 18 CVEs; no exploitation of the new CVEs reported. Unit 42 update: Dream Research reports 25 servers rooted through PHP2Shell plus Fragnesia</span></li>
+      <li><span class="d">Nov 24</span><span>Palo Alto bulletin PAN-SA-2026-0015 ships PAN-OS builds fixing Fragnesia</span></li>
+      <li><span class="d">Nov 29</span><span>Card re-issued: appliance exploitation, Nov 19 PHP releases, chained KEV listings</span></li>
     </ul>
 
     <h2>Sources</h2>
@@ -348,14 +363,23 @@ FROM logs-*
       <a href="https://censys.com/advisory/cve-2026-109618-cve-2026-109619/">Censys live advisory</a> ·
       <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV catalog — both CVEs, added Oct 26</a> ·
       <a href="https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching">CISA alert — revised Oct 26, Sigma rule</a> ·
-      <a href="https://www.securityweek.com/industrial-vendors-check-products-for-php2shell-vulnerabilities/">SecurityWeek — OT/ICS vendor advisories, Oct 27</a>
+      <a href="https://www.securityweek.com/industrial-vendors-check-products-for-php2shell-vulnerabilities/">SecurityWeek — OT/ICS vendor advisories, Oct 27</a> ·
+      <a href="https://www.php.net/ChangeLog-8.php">PHP ChangeLog — Nov 19 releases</a> ·
+      <a href="https://github.com/php/php-src/security/advisories/GHSA-658j-r8rw-q6mx">GHSA — CVE-2026-115560</a> ·
+      <a href="https://security.paloaltonetworks.com/CVE-2026-109618">Palo Alto — CVE-2026-109618, updated Oct 29</a> ·
+      <a href="https://security.paloaltonetworks.com/PAN-SA-2026-0015">Palo Alto — PAN-SA-2026-0015, Fragnesia fixes</a> ·
+      <a href="https://unit42.paloaltonetworks.com/cve-2026-109618-cve-2026-109619/">Unit 42 — threat brief, updated Nov 19</a> ·
+      <a href="https://blog.checkpoint.com/?p=249830">Check Point — Mobile Access exploitation, Nov 12</a> ·
+      <a href="https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/">Check Point Research — payloads and indicators</a> ·
+      <a href="https://content.govdelivery.com/accounts/USDHSCISA/bulletins/430d404">CISA bulletin — Fragnesia added to KEV</a> ·
+      <a href="https://securityaffairs.com/203040/">Security Affairs — CVE-2026-123039 in KEV</a>
     </p>
   </div>
   <div class="foot">
     <span>Public OSINT only — contains no internal data</span>
     <span>Marcus Liberto · <a href="https://github.com/megamegamega/cutsign">source</a></span>
     <span>Lane and triggers per CIRT triage-flow draft</span>
-    <span>Tracked story: Cutsign 10-21 → 10-22 → 10-23 → 10-26 → 10-27 (KEV, OT/ICS vendors)</span>
+    <span>Tracked story: Cutsign 10-21 → 10-22 → 10-23 → 10-26 → 10-27 (KEV, OT/ICS vendors) → re-issued 11-29</span>
   </div>
 </div>
 <script>
@@ -363,7 +387,7 @@ FROM logs-*
 // detection guidance stored for the matching stories. New guidance the pipeline extracts
 // appears here without re-issuing the card; published content supersedes inferred queries.
 (async () => {
-  const AS_OF = '2026-10-28', QUERY = 'php2shell';
+  const AS_OF = '2026-11-29', QUERY = 'php2shell';
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let stories = [];
   try {
