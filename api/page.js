@@ -1,6 +1,7 @@
 // Public, read-only web view of recent briefs. "/" (rewritten here in vercel.json) renders
 // the CISO view of the latest sent run (?view=analyst for the full analyst body) from the same buildDigestData the email uses, but with its own chrome:
-// dark/light theme, sticky header with a 14-day picker (?d=YYYY-MM-DD), stat tiles, and the
+// dark/light theme, sticky header with a 14-day picker (?d=YYYY-MM-DD; an older date still opens
+// its own brief, so links from search and the IoC corpus land on their story), stat tiles, and the
 // last 48 h of watch events whether or not they were already emailed. The email-only banner
 // and reply-footer are stripped — content is public-OSINT-only by construction (the one rule),
 // so the page is public; noindex like every other endpoint.
@@ -9,6 +10,7 @@ import { supabaseStore } from '../lib/db.js';
 import { buildDigestData, renderHtml, exposureBox, defang, dedupeEvents } from '../lib/render.js';
 import { CARDS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor } from '../lib/cards.js';
 import { LOG_SOURCE_KEYS, logSourceKeys } from '../lib/logsources.js';
+import { briefDays } from '../lib/days.js';
 import { PROPOSAL_SHAPES } from '../lib/schemas.js';
 import { draftBody } from '../lib/carddraft.js';
 import { fetchKevEntries } from '../lib/hype.js';
@@ -724,19 +726,10 @@ export default async function handler(req, res) {
         'Cutsign · public OSINT digest · adversaries by the country the sources attribute them to'));
     }
 
-    const runs = (await store.listRecentSentRuns(14)).reverse(); // newest first
-    if (!runs.length) return res.status(200).send(doc('Cutsign', '', '<p class="s">No briefs in the last 14 days.</p>', 'Cutsign'));
-    const briefs = await Promise.all(runs.map((r) => store.getBrief(r.brief_id).catch(() => null)));
-    // one pill per brief date, newest date first; when a date has several runs keep the
-    // newest run (runs is newest-first, so the first one seen wins)
-    const byDate = new Map();
-    runs.forEach((r, i) => {
-      const date = briefs[i]?.brief_date || String(briefs[i]?.received_at || r.started_at).slice(0, 10);
-      if (!byDate.has(date)) byDate.set(date, { run: r, date });
-    });
-    const days = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
-    const want = String(req.query.d || '').slice(0, 10);
-    const pick = days.find((x) => x.date === want) || days[0];
+    // one pill per brief date over the last 14 days; a link to an older brief (search results,
+    // the IoC corpus) gets that day's own run instead of silently showing the newest
+    const { days, pick, missing } = await briefDays(store, String(req.query.d || ''));
+    if (!pick) return res.status(200).send(doc('Cutsign', '', '<p class="s">No briefs in the last 14 days.</p>', 'Cutsign'));
     const view = ['ciso', 'agent', 'iocs', 'analyst'].includes(req.query.view) ? req.query.view : 'ciso'; // root = CISO
     const q = (date) => `/?d=${encodeURIComponent(date)}&view=${view}`;
 
@@ -877,7 +870,8 @@ export default async function handler(req, res) {
       : `<a href="/?d=${encodeURIComponent(pick.date)}&view=${v}">${label}</a>`;
     const tabs = `<nav class="tabs">${tabLink('analyst', 'Analyst')}${tabLink('ciso', 'CISO')}${tabLink('agent', 'Agent')}<a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=cards">Cards</a></nav>`;
     const nav = days.slice(0, 14).map((x) => x.date === pick.date
-      ? `<span>${esc(x.date.slice(5))}</span>` : `<a href="${q(x.date)}">${esc(x.date.slice(5))}</a>`).join('');
+      ? `<span>${esc(x.date.slice(5))}</span>` : `<a href="${q(x.date)}">${esc(x.date.slice(5))}</a>`).join('')
+      + (pick.older ? `<span title="an earlier brief, outside the 14-day picker">${esc(pick.date)}</span>` : '');
     const deep = d.analyzed.filter((s) => s.selected).length;
     // tiles count what matters: watch developments above the low-signal bar, and this
     // brief's stories that have a hand-written verdict card
@@ -905,11 +899,12 @@ export default async function handler(req, res) {
       + tstrip('t-upd', `Story updates (${d.updateCount}) — developments of earlier briefs' stories`, updStories);
 
     const foot = `Cutsign · public OSINT digest · run ${esc(String(d.run.id).slice(0, 8))} · rendered ${new Date().toISOString().slice(0, 16)}Z`;
-    const strip = view !== 'agent' && pick.date === days[0].date ? sinceStrip(d) : '';
+    const strip = view !== 'agent' && pick.date === days[0]?.date ? sinceStrip(d) : '';
+    const noDay = missing ? `<p class="s" style="margin:10px 0 0">No brief is on file for ${esc(missing)}. This is the latest one, ${esc(pick.date)}.</p>` : '';
     const jump = view === 'ciso' ? '<p class="s" style="margin:10px 0 0"><a href="#cards">↓ Jump to brief cards</a></p>'
       : view === 'analyst' ? '<p class="s" style="margin:10px 0 0"><a href="#brief">↓ Jump to brief</a></p>' : '';
     const body = view === 'ciso' ? cisoBody(d) : view === 'agent' ? agentBody(d, days) : analystBody();
-    const inner = `${hero}${jump}${strip}<div class="w">${body}</div>`;
+    const inner = `${noDay}${hero}${jump}${strip}<div class="w">${body}</div>`;
     const viewTag = view === 'ciso' ? ' — CISO view' : view === 'agent' ? ' — Agent view' : '';
     return res.status(200).send(doc(`Cutsign — ${d.date}${viewTag}`, tabs + searchForm('') + nav, inner, foot));
   } catch (e) {
