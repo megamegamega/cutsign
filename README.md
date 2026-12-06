@@ -493,7 +493,12 @@ the control network, field devices) and *Check today, in this order* (exposure, 
 access, manual operation, patch window; a general question is printed where the sources give nothing
 specific). Its coverage table also asks CISA's ICS advisories and four ICS research feeds (Dragos,
 Claroty Team82, Kaspersky ICS CERT, Forescout), and a Nuclei check on such a card says not to run it
-against a live controller. Hand-written cards and every other AI card are unchanged.
+against a live controller. Hand-written cards and every other AI card are unchanged. An AI card
+published before the shape existed (`ICS_SHAPE_SINCE`, `lib/hype.js`) is re-drafted in it once, after
+its daily coverage check has found its thread to be about control systems: one batched call, a new
+version under the same address, no subscriber mail (no new evidence is claimed), and never a second
+try (what was asked is written on the card as `ics_reshape`; a request that could not be made is
+reported in Discord).
 
 **Agent JSON.** `/?view=agent&format=json` (per day), `/?view=iocs&format=json`, `/?q=TERM&format=json`,
 `/?view=cards&format=json`, `/?view=actors&format=json`, `/?view=ics&format=json`, `/exposure.json`, `/exposure.tsv`,

@@ -1,5 +1,5 @@
 // The ICS shape of an AI verdict card (lib/carddraft.js) and its coverage lanes (lib/coverage.js).
-import test, { beforeEach } from 'node:test';
+import test, { beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -9,11 +9,16 @@ import {
 import { checkCoverage } from '../lib/coverage.js';
 import { ICS_FEED_URL } from '../lib/icsfeed.js';
 import { isIcsTechnique, techniqueName } from '../lib/attack.js';
-import { installFakeLLM, captureOutputs, readFixture } from './helpers.js';
+import { installFakeLLM, installFakeBatch, captureOutputs, readFixture } from './helpers.js';
 import { memoryStore } from '../lib/store-memory.js';
-import { hypeSweep, coverageOnlySweep } from '../lib/hype.js';
+import { hypeSweep, coverageOnlySweep, ICS_SHAPE_SINCE } from '../lib/hype.js';
+import { collectJobs } from '../lib/jobs.js';
+import { _setBatchAPI } from '../lib/llm.js';
+import { _resetBatchMode } from '../lib/batchmode.js';
 
-beforeEach(() => { captureOutputs(); });
+let out;
+beforeEach(() => { out = captureOutputs(); _resetBatchMode(); });
+after(() => { _setBatchAPI(null); _resetBatchMode(); });
 
 const CVE = 'CVE-2026-700103';
 const BASE = {
@@ -233,4 +238,97 @@ test('the card loop: a card drafted before the ICS shape existed gets the ICS so
   assert.equal(r2.coverage_checked, 1, JSON.stringify(r2));
   assert.deepEqual(icsLanes((await b.store.getCardDraft(id2)).draft.coverage), []);
   assert.ok(!b.fetchImpl.calls.includes(ICS_FEED_URL));
+});
+
+// ---- a card from before the ICS shape is re-drafted in it, once ---------------------------------------
+const ICS_LANE = { id: 'cisa_ics', category: 'Government', name: 'CISA ICS advisory', status: 'nothing found', detail: 'x', url: '' };
+/** An ICS story in an older brief with a published card drafted without the ics block, and today's brief about something else. */
+async function olderCardWorld({ created = '2026-12-05T13:00:00Z', lanes = [ICS_LANE], status = 'promoted', fingerprint = JSON.stringify({ v: 2, facts: ['kev:' + CVE] }), draftOver = {} } = {}) {
+  const w = await loopWorld();
+  const now = Date.parse('2026-12-06T20:30:00Z');
+  const head = await w.store.insertCardDraft({ story_id: w.hot.id, thread_ids: [w.hot.id], title: BASE.title, score: 9, reasons: ['KEV'], version: 1, status, promoted_slug: status === 'promoted' ? 'example-gateway-2026' : null,
+    created_at: created, surfaced_at: created, fingerprint, cost_usd: 0.05,
+    draft: { ...BASE, cves: [CVE], subscribers_mailed: '2026-12-05', coverage: { checked_at: new Date(now - 3600_000).toISOString(), cves: [CVE], lanes, summary: {}, exposure: null }, ...draftOver } });
+  const brief = await w.store.insertBrief({ message_id: 'm2', brief_date: '2026-12-06', subject: 'brief', received_at: '2026-12-06T11:00:00Z' });
+  const today = await w.store.insertRun({ brief_id: brief.id, stage: 'sent' });
+  w.store._tables.stories.push({ id: uuid(9), run_id: today.id, ordinal: 1, status: 'extracted', title: 'An unrelated office story', summary: 'Nothing industrial.', priority: 3, selected: false, cves: [],
+    threat_actor: null, sector_relevance: ['all'], attack_techniques: [], raw_iocs: { exposure: null }, source_urls: [], sources: [], guidance: [], behaviors: [], samples: [], newIocs: [], repeatIocs: [], updates_story_id: null });
+  return { ...w, head, today, now };
+}
+
+/** Tests run with batching off (test/helpers.js); the re-draft goes only through batches, so these switch it on. */
+const batchingOn = (t) => { const before = process.env.LLM_BATCH; delete process.env.LLM_BATCH; _resetBatchMode(); t.after(() => { process.env.LLM_BATCH = before; _resetBatchMode(); }); };
+
+test('a published card about control systems from before the ICS shape is re-drafted in it once: batched, no subscriber mail, same address', async (t) => {
+  batchingOn(t);
+  const w = await olderCardWorld();
+  const live = installFakeLLM(() => { throw new Error('no live call is expected'); });
+  const batch = installFakeBatch(() => ({ ...BASE, ics: ICS, changes_since_prior: ['Re-drafted for an industrial operator.'] }));
+  assert.ok(Date.parse(w.head.created_at) < Date.parse(ICS_SHAPE_SINCE));
+  const c = await hypeSweep(w.store, { run: w.today, fetchImpl: w.fetchImpl, now: w.now });
+  assert.equal(c.ics_reshaped, 1, JSON.stringify(c)); assert.equal(c.errors, 0, JSON.stringify(c));
+  assert.equal(batch.submitted.length, 1);
+  assert.ok(batch.submitted[0].custom_id.startsWith('card_draft_ics-'), 'asked with the ICS schema');
+  assert.match(batch.submitted[0].params.system[0].text, /CISO of an industrial operator/);
+  assert.match(batch.submitted[0].params.messages[0].content, /<prior_draft version="1">/);
+  assert.match(batch.submitted[0].params.messages[0].content, /<changes>No new evidence\. This card is about control systems/);
+  const [job] = await w.store.listJobs({ status: 'pending', kind: 'card_draft' });
+  assert.equal(job.payload.existing_id, w.head.id); assert.equal(job.payload.ics_reshape, true); assert.deepEqual(job.payload.facts, []);
+  const marked = await w.store.getCardDraft(w.head.id);
+  assert.equal(marked.draft.ics_reshape.job, job.id); assert.equal(marked.status, 'promoted', 'the card stays up while the answer is awaited');
+  assert.ok(out.discord.some((l) => l.includes('example-gateway-2026 is being re-drafted in the ICS shape')));
+  // the same tick again, and the next: nothing more is asked
+  await hypeSweep(w.store, { run: w.today, fetchImpl: w.fetchImpl, now: w.now + 60_000 });
+  assert.equal(batch.submitted.length, 1);
+  // the answer lands: version 2 under the same address, with the block; the old version superseded; nobody mailed
+  const mails = out.emails.length;
+  const landed = await collectJobs(w.store, { fetchImpl: w.fetchImpl, now: w.now + 3600_000 });
+  assert.equal(landed.landed, 1, JSON.stringify(landed)); assert.equal(landed.failed, 0);
+  const rows = await w.store.listCardDrafts({ limit: 10 });
+  const v2 = rows.find((r) => r.version === 2); const v1 = rows.find((r) => r.version === 1);
+  assert.equal(v2.status, 'promoted'); assert.equal(v2.promoted_slug, 'example-gateway-2026'); assert.equal(v2.supersedes, v1.id); assert.equal(v1.status, 'superseded');
+  assert.equal(v2.draft.ics.consequence_possible, 'manipulation'); assert.equal(v2.draft.ics_reshape, undefined);
+  assert.equal(v2.fingerprint, v1.fingerprint, 'the facts the card holds are carried over, so nothing reads as new later');
+  assert.equal(v2.draft.subscribers_mailed, '2026-12-05', 'no subscriber mail for a change of shape');
+  assert.ok(!out.emails.slice(mails).some((m) => /subscriber|unsubscribe/i.test(JSON.stringify(m))), 'only the owner hears of it');
+  assert.ok(draftBody(v2, { published: true }).includes('<h3>How far along</h3>'));
+  // and never again
+  await hypeSweep(w.store, { run: w.today, fetchImpl: w.fetchImpl, now: w.now + 2 * 3600_000 });
+  assert.equal(batch.submitted.length, 1);
+  assert.equal(live.filter((x) => /^card_draft/.test(x.schemaName)).length, 0, 'no draft is ever asked live for this');
+});
+
+test('the one-time ICS re-draft leaves every other card alone, and a request that cannot be made is reported once, not retried', async (t) => {
+  batchingOn(t);
+  const quiet = async (over, why) => {
+    _resetBatchMode();
+    const w = await olderCardWorld(over);
+    installFakeLLM(() => { throw new Error('no live call is expected'); });
+    const batch = installFakeBatch(() => ({ ...BASE, ics: ICS }));
+    const c = await hypeSweep(w.store, { run: w.today, fetchImpl: w.fetchImpl, now: w.now });
+    assert.equal(batch.submitted.length, 0, why); assert.equal(c.ics_reshaped, undefined, why);
+    assert.deepEqual((await w.store.getCardDraft(w.head.id)).draft.ics_reshape, over.draftOver?.ics_reshape, why);
+  };
+  await quiet({ lanes: [] }, 'a card whose coverage check did not find it to be ICS');
+  await quiet({ created: '2026-12-06T19:30:00Z' }, 'a card drafted since the ICS shape exists');
+  await quiet({ status: 'draft' }, 'a draft that is not published');
+  await quiet({ fingerprint: null }, 'a card whose facts are not recorded yet');
+  await quiet({ draftOver: { ics: ICS } }, 'a card that already has the block');
+  await quiet({ draftOver: { ics_reshape: { at: '2026-12-06T20:00:00Z', error: 'x' } } }, 'a card already asked once');
+  await quiet({ draftOver: { archived_on: '2026-12-04' } }, 'an archived card');
+  process.env.LLM_BATCH = '0';
+  try { await quiet({}, 'batching switched off: no live call is made for this'); } finally { delete process.env.LLM_BATCH; }
+  // the Batches API refuses the request: written on the card, said once, and the next sweep does not ask again
+  _resetBatchMode();
+  const w = await olderCardWorld();
+  installFakeLLM(() => { throw new Error('no live call is expected'); });
+  let asked = 0;
+  _setBatchAPI({ async create() { asked++; throw new Error('overloaded'); }, async retrieve() { return {}; }, async results() { return []; }, async cancel() { return {}; } });
+  const c = await hypeSweep(w.store, { run: w.today, fetchImpl: w.fetchImpl, now: w.now });
+  assert.equal(asked, 1); assert.equal(c.ics_reshaped, undefined);
+  const row = await w.store.getCardDraft(w.head.id);
+  assert.match(row.draft.ics_reshape.error, /overloaded/); assert.equal(row.status, 'promoted');
+  assert.equal(out.discord.filter((l) => l.includes('was not re-drafted in the ICS shape: overloaded')).length, 1);
+  await hypeSweep(w.store, { run: w.today, fetchImpl: w.fetchImpl, now: w.now + 3600_000 });
+  assert.equal(asked, 1);
 });
