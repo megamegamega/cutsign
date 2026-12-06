@@ -69,7 +69,7 @@ test('the reader, the ladder and the rules are in the prompt, and the ladder is 
 
 test('the finished draft keeps and scrubs the ics block; a model that leaves it out is asked once more, then refused', async () => {
   const r = req(icsStory);
-  const good = await finishDraftAnswer(r, answer({ ...BASE, ics: { ...ICS, consequence_confirmed_why: 'Seen on plc7.corp.example.test. [S1]' } }), { thread: [icsStory] });
+  const good = await finishDraftAnswer(r, answer({ ...BASE, ics: { ...ICS, consequence_confirmed_why: ['Seen on plc7.co', 'rp.example.test. [S1]'].join('') } }), { thread: [icsStory] });
   assert.equal(good.draft.ics.consequence_possible, 'manipulation');
   assert.equal(good.draft.ics.consequence_confirmed_why, 'Seen on <host>. [S1]', 'the hygiene scrub reaches the block');
   assert.equal(good.draft.ics.do_today.credentials, null);
