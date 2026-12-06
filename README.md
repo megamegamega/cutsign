@@ -149,7 +149,9 @@ not after the corroboration arrives — the banner says it is an early read and 
 as the story develops; the first `CARD_P1_PER_DAY` (3) P1 threads in brief order get one, since each
 draft is a deep-tier call and a brief carries five to nine P1s, and the others get their card the
 sweep their score crosses the bar; a brief's first ICS / OT P1 gets one too when the first three
-hold none, `CARD_ICS_PER_DAY`, default 1, at most that many extra drafts a brief, `0` for off), the draft is **published** (`CARD_AUTOPUBLISH`, default on): it becomes
+hold none, `CARD_ICS_PER_DAY`, default 1, at most that many extra drafts a brief, `0` for off; briefs sent
+from 29 November 2026 until that rule shipped get the same slot once, one brief a watch tick, with
+nobody mailed, `ICS_CATCHUP=0` for off), the draft is **published** (`CARD_AUTOPUBLISH`, default on): it becomes
 an AI verdict card at `/cards/<slug>`, with a "Verdict card" chip on its story in the CISO view,
 `verdict_card` in the agent JSON, a place on the Cards tab, and a "published" email. Revisions
 re-issue it in place (same URL, old version superseded) with a Discord line and no email;

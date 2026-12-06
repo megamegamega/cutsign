@@ -13,7 +13,7 @@ import { supabaseStore } from '../lib/db.js';
 import { runWatchTick, ensureWatches, openMissingWatches } from '../lib/watch.js';
 import { authorized } from '../lib/auth.js';
 import { postDiscord } from '../lib/discord.js';
-import { hypeSweep, coverageOnlySweep, actionsOnlySweep, enrichOnlySweep } from '../lib/hype.js';
+import { hypeSweep, coverageOnlySweep, actionsOnlySweep, enrichOnlySweep, icsCatchUp } from '../lib/hype.js';
 import { intake } from '../lib/intake.js';
 import { applyUpdate, followVendorAdvisory } from '../lib/update.js';
 import { collectJobs } from '../lib/jobs.js';
@@ -87,7 +87,8 @@ export default async function handler(req, res) {
     // here without anyone finding it; nothing is extended, so watches still expire on their own
     // (the active watches are read once for all of these runs: lib/watch.js openMissingWatches)
     const opened = { watches_created: 0 };
-    try { opened.watches_created = (await openMissingWatches(store, await store.listRecentSentRuns(30))).watches_created; } catch (e) { opened.error = String(e?.message || e).slice(0, 160); }
+    let recentRuns = [];
+    try { recentRuns = await store.listRecentSentRuns(30); opened.watches_created = (await openMissingWatches(store, recentRuns)).watches_created; } catch (e) { opened.error = String(e?.message || e).slice(0, 160); }
     // 240 s, not 270 (2026-11-14: a tick answered at 274 s of the 300 s, which is the plan's ceiling). The
     // watches start a model read with as little as 20 s left on this clock and a read can take a minute:
     // now the last one starts by 220 s. A watch not reached is held, not marked read, for the next tick.
@@ -130,6 +131,16 @@ export default async function handler(req, res) {
         hype.runs = runs.length;
       } catch (e) { hype = { hype_error: String(e?.message || e).slice(0, 200) }; }
     }
+    // The ICS catch-up (lib/hype.js icsCatchUp): briefs sent before the ICS day-one slot existed get theirs,
+    // one run a tick, from the list of runs read above; nobody is mailed. Nothing is owed once every run
+    // in its window carries its mark, and the step then costs nothing. Not started past 150 s.
+    let catchup = null;
+    if (Date.now() - started < 150_000) {
+      try {
+        const latestId = [...recentRuns].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0]?.id || null;
+        catchup = await icsCatchUp(store, recentRuns, { latestId, deadline: started + 270_000, reserveMs: 10_000 });
+      } catch (e) { catchup = { error: String(e?.message || e).slice(0, 160) }; }
+    }
     // Card coverage last (it ran first while the tick was hourly and every watch was always due): the
     // watches and their re-reads get the full tick, and a tick with no watch due — most of the block —
     // leaves coverage a couple of minutes. Cards whose check is stale are taken stalest first; none
@@ -140,7 +151,7 @@ export default async function handler(req, res) {
     mark('coverage');
     mark('end');
     console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich })}`);
-    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, enrich, seconds: secs });
+    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, catchup, enrich, seconds: secs });
   } catch (e) {
     // before migration 0002 is applied the tables don't exist — skip quietly instead of alerting on every tick
     if (/watch(es|_events)/.test(String(e?.message)) && /does not exist|could not find|schema cache/i.test(String(e?.message))) {

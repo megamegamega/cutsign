@@ -11,7 +11,7 @@ import { ICS_FEED_URL } from '../lib/icsfeed.js';
 import { isIcsTechnique, techniqueName } from '../lib/attack.js';
 import { installFakeLLM, installFakeBatch, captureOutputs, readFixture } from './helpers.js';
 import { memoryStore } from '../lib/store-memory.js';
-import { hypeSweep, coverageOnlySweep, ICS_SHAPE_SINCE, dayOneIds, ICS_SLOT_REASON, P1_REASON } from '../lib/hype.js';
+import { hypeSweep, coverageOnlySweep, ICS_SHAPE_SINCE, dayOneIds, ICS_SLOT_REASON, P1_REASON, icsCatchUp, icsCatchUpDue, ICS_CATCHUP, ICS_CATCHUP_REASON } from '../lib/hype.js';
 import { buildDigestData } from '../lib/render.js';
 import { collectJobs } from '../lib/jobs.js';
 import { _setBatchAPI } from '../lib/llm.js';
@@ -415,4 +415,121 @@ test('the one-time ICS re-draft leaves every other card alone, and a request tha
   assert.equal(out.discord.filter((l) => l.includes('was not re-drafted in the ICS shape: overloaded')).length, 1);
   await hypeSweep(w.store, { run: w.today, fetchImpl: w.fetchImpl, now: w.now + 3600_000 });
   assert.equal(asked, 1);
+});
+
+/**
+ * Briefs from before the ICS day-one slot: 1 Dec (an ICS P2 on a named group), 4 Dec (three IT P1s, then an
+ * ICS P1 on the same group under another alias list, sharing an address with the first and never linked to
+ * it), 6 Dec (the newest: the loop's own business), and 20 Nov (before the window). One subscriber.
+ */
+async function catchWorld() {
+  const store = memoryStore();
+  await store.insertSubscriber({ email: 'subscriber@example.test', token: 'b'.repeat(48), status: 'confirmed', requested_at: '2026-11-01T10:00:00Z' });
+  const mk = async (date) => { const brief = await store.insertBrief({ message_id: `m-${date}`, brief_date: date, subject: 'brief', received_at: `${date}T11:00:00Z` }); return store.insertRun({ brief_id: brief.id, stage: 'sent', started_at: `${date}T11:30:00Z` }); };
+  const old = await mk('2026-11-20'); const early = await mk('2026-12-01'); const mid = await mk('2026-12-04'); const latest = await mk('2026-12-06');
+  const st = (n, run, over = {}) => ({ id: uuid(n), run_id: run.id, ordinal: n, status: 'extracted', title: `Example mail gateway flaw exploited (${n})`, summary: 'A mail appliance is exploited.', priority: 1, selected: false,
+    cves: [`CVE-2026-7005${String(n).padStart(2, '0')}`], threat_actor: null, malware_family: null, sector_relevance: ['all'], attack_techniques: [], raw_iocs: { exposure: { fixed_in: `1.${n}` } }, source_urls: [`https://a.example.test/${n}`],
+    sources: [], guidance: [], behaviors: [], samples: [], newIocs: [], repeatIocs: [], updates_story_id: null, created_at: `${String(run.started_at).slice(0, 10)}T12:00:00Z`, ...over });
+  const ics = (n, run, over = {}) => st(n, run, { title: 'Example state-linked group targets exposed PLCs at water utilities', summary: 'Attackers change setpoints on exposed PLCs at water utilities.', sector_relevance: ['ics'],
+    threat_actor: 'TGR-EX-1 (Example Av3ngers)', cves: [], raw_iocs: { exposure: null }, ...over });
+  const t = store._tables;
+  t.stories.push(ics(10, early, { priority: 2, title: 'Example Av3ngers reprogram PLCs at water utilities, researchers say', threat_actor: 'TGR-EX-1 (ExampleAv3ngers, Storm-0000)' }));
+  // the 4 Dec brief's first story is over the publish bar on its own (KEV-listed that day, a primary source, three outlets) and has no card
+  t.stories.push(st(1, mid, { selected: true, threat_actor: 'UNC0000', source_urls: ['https://www.cisa.gov/news-events/alerts/x', 'https://a.example.test/1', 'https://b.example.test/2'], raw_iocs: { exposure: { only_if: ['internet-exposed'], fixed_in: '1.1' } } }),
+    st(2, mid), st(3, mid), ics(4, mid));
+  t.stories.push(st(21, latest), st(22, latest), st(23, latest), ics(24, latest)); // the same group again, two days later
+  t.stories.push(st(31, old), st(32, old), st(33, old), ics(34, old, { threat_actor: null }));
+  t.iocs.push({ id: 'i1', type: 'ipv4', value: '203.0.113.7', value_norm: '203.0.113.7', context: 'C2' });
+  t.story_iocs.push({ story_id: uuid(10), ioc_id: 'i1', role: 'new' }, { story_id: uuid(4), ioc_id: 'i1', role: 'repeat' }, { story_id: uuid(24), ioc_id: 'i1', role: 'repeat' }, { story_id: uuid(34), ioc_id: 'i1', role: 'new' });
+  const fetchImpl = async (url) => (String(url).includes('cisa.gov/sites/default/files/feeds') ? new Response(JSON.stringify({ vulnerabilities: [{ cveID: 'CVE-2026-700501', dateAdded: '2026-12-04' }] }), { status: 200 }) : new Response('nope', { status: 404 }));
+  const runs = () => store.listRecentSentRuns(30);
+  return { store, old, early, mid, latest, fetchImpl, runs };
+}
+const CATCH_NOW = Date.parse('2026-12-07T15:00:00Z');
+const icsAnswer = (user, n, req) => (req?.schemaName === 'card_draft_ics' ? { ...BASE, ics: ICS } : BASE);
+
+test('ICS catch-up: a brief from before the slot gets its ICS card once, written from the thread it belongs to, and nobody is mailed', async () => {
+  const w = await catchWorld();
+  // a published card of another brief whose daily coverage check is due: the catch-up is not the sweep that makes it
+  const other = await w.store.insertCardDraft({ story_id: uuid(31), thread_ids: [uuid(31)], title: 'Another card', score: 9, reasons: [], version: 1, status: 'promoted', promoted_slug: 'another-card-2026',
+    created_at: '2026-11-20T13:00:00Z', surfaced_at: '2026-11-20T13:00:00Z', fingerprint: JSON.stringify({ v: 2, facts: ['fix:1.31'] }),
+    draft: { ...BASE, cves: ['CVE-2026-700531'], subscribers_mailed: '2026-11-20', coverage: { checked_at: '2026-11-21T00:00:00Z', cves: ['CVE-2026-700531'], lanes: [], summary: {}, exposure: null } } });
+  const calls = installFakeLLM(icsAnswer);
+  assert.deepEqual(icsCatchUpDue(await w.runs(), w.latest.id).map((r) => r.id), [w.mid.id, w.early.id], 'newest first; not the newest run, not a run before the window');
+  const r1 = await icsCatchUp(w.store, await w.runs(), { latestId: w.latest.id, fetchImpl: w.fetchImpl, now: CATCH_NOW });
+  assert.deepEqual([r1.outcome, r1.done, r1.story_id, r1.linked_to, r1.left], ['card published', true, uuid(4), uuid(10), 1], JSON.stringify(r1));
+  // linked to the story it continues (same group under another alias list, a shared address), so the card has both
+  assert.equal((await w.store.getStory(uuid(4))).updates_story_id, uuid(10));
+  const cards = (await w.store.listCardDrafts({ limit: 20 })).filter((x) => x.id !== other.id);
+  assert.equal(cards.length, 1, 'the brief\'s other stories are not swept, not even one over the publish bar');
+  assert.equal((await w.store.getCardDraft(other.id)).draft.coverage.checked_at, '2026-11-21T00:00:00Z', 'no coverage sweep rides on the catch-up');
+  const [card] = cards;
+  assert.deepEqual([card.story_id, card.status, card.thread_ids], [uuid(4), 'promoted', [uuid(10), uuid(4)]]);
+  assert.ok(card.promoted_slug && card.draft.ics);
+  for (const reason of [P1_REASON, ICS_SLOT_REASON, ICS_CATCHUP_REASON]) assert.ok(card.reasons.includes(reason), reason);
+  const drafts = calls.filter((x) => /^card_draft/.test(x.schemaName));
+  assert.equal(drafts.length, 1); assert.equal(drafts[0].schemaName, 'card_draft_ics');
+  assert.match(drafts[0].messages[0].content, /Example Av3ngers reprogram PLCs at water utilities, researchers say/);
+  // published and said on Discord; no mail to the subscriber or to the owner, and no mail day recorded
+  assert.deepEqual(out.emails, []); assert.equal(card.draft.subscribers_mailed, undefined);
+  assert.ok(out.discord.some((l) => l.startsWith('Cutsign ▣ AI verdict card published')));
+  assert.ok(out.discord.includes('Cutsign ▣ ICS catch-up, brief 2026-12-04: "Example state-linked group targets exposed PLCs at water utilities" — card published; linked to the earlier story it continues'), out.discord.join('\n'));
+  assert.equal((await w.store.getRun(w.mid.id)).counts.ics_catchup.done, true);
+  // the next tick: the 1 Dec brief has no ICS P1 past its first P1s; settled without a line or a call
+  const lines = out.discord.length;
+  const r2 = await icsCatchUp(w.store, await w.runs(), { latestId: w.latest.id, fetchImpl: w.fetchImpl, now: CATCH_NOW + 3600_000 });
+  assert.deepEqual([r2.run_id, r2.outcome, r2.done, r2.left], [w.early.id, 'no ICS P1 past the first P1s', true, 0]);
+  assert.equal(out.discord.length, lines); assert.equal(calls.filter((x) => /^card_draft/.test(x.schemaName)).length, 1);
+  // nothing is owed after that: no read, no call, and the newest run and the old one were never touched
+  assert.equal(await icsCatchUp(w.store, await w.runs(), { latestId: w.latest.id, fetchImpl: w.fetchImpl, now: CATCH_NOW + 7200_000 }), null);
+  assert.equal((await w.store.listCardDrafts({ limit: 20 })).length, 2);
+  assert.equal((await w.store.getStory(uuid(24))).updates_story_id, null); assert.equal((await w.store.getRun(w.latest.id)).counts?.ics_catchup, undefined);
+  // the card is a card like any other afterwards: the loop for its run leaves it as it is
+  await hypeSweep(w.store, { run: w.mid, fetchImpl: w.fetchImpl, now: CATCH_NOW + 3 * 3600_000, actions: false });
+  assert.deepEqual((await w.store.listCardDrafts({ storyIds: [uuid(4)], limit: 5 })).map((x) => [x.version, x.status]), [[1, 'promoted']]);
+});
+
+test('ICS catch-up, batched: the request says nobody is to be mailed, and the card that lands mails nobody', async (t) => {
+  batchingOn(t);
+  const w = await catchWorld();
+  installFakeLLM(() => { throw new Error('no live call is expected'); });
+  const batch = installFakeBatch(() => ({ ...BASE, ics: ICS }));
+  const r1 = await icsCatchUp(w.store, await w.runs(), { latestId: w.latest.id, fetchImpl: w.fetchImpl, now: CATCH_NOW });
+  assert.deepEqual([r1.outcome, r1.done], ['draft submitted (batched; published when it lands)', true], JSON.stringify(r1));
+  assert.equal(batch.submitted.length, 1);
+  const [job] = await w.store.listJobs({ status: 'pending', kind: 'card_draft' });
+  assert.deepEqual([job.story_id, job.payload.quiet, job.payload.thread_ids], [uuid(4), true, [uuid(10), uuid(4)]]);
+  assert.ok(job.payload.reasons.includes(ICS_CATCHUP_REASON));
+  const landed = await collectJobs(w.store, { fetchImpl: w.fetchImpl, now: CATCH_NOW + 3600_000 });
+  assert.equal(landed.landed, 1, JSON.stringify(landed));
+  const cards = await w.store.listCardDrafts({ limit: 20 });
+  assert.equal(cards.length, 1); const [card] = cards;
+  assert.deepEqual([card.story_id, card.status], [uuid(4), 'promoted']); assert.ok(card.draft.ics);
+  assert.deepEqual(out.emails, []);
+});
+
+test('ICS catch-up: a tick out of time tries again, three times at most; the switches turn it off; outside its window it owes nothing', async (t) => {
+  t.after(() => { delete process.env.ICS_CATCHUP; delete process.env.CARD_ICS_PER_DAY; });
+  const w = await catchWorld();
+  const calls = installFakeLLM(icsAnswer);
+  for (let n = 1; n <= ICS_CATCHUP.tries; n++) {
+    const r = await icsCatchUp(w.store, await w.runs(), { latestId: w.latest.id, fetchImpl: w.fetchImpl, now: CATCH_NOW + n * 3600_000, deadline: Date.now() });
+    assert.deepEqual([r.run_id, r.tries, r.done], [w.mid.id, n, n === ICS_CATCHUP.tries], JSON.stringify(r));
+  }
+  assert.equal(calls.filter((x) => /^card_draft/.test(x.schemaName)).length, 0);
+  assert.ok(out.discord.at(-1).endsWith('the tick ran out of time before the draft; linked to the earlier story it continues; given up after three tries') || out.discord.at(-1).endsWith('the tick ran out of time before the draft; given up after three tries'), out.discord.at(-1));
+  assert.deepEqual(icsCatchUpDue(await w.runs(), w.latest.id).map((r) => r.id), [w.early.id]);
+  // switches
+  const v = await catchWorld();
+  process.env.ICS_CATCHUP = '0';
+  assert.deepEqual(icsCatchUpDue(await v.runs(), v.latest.id), []); assert.equal(await icsCatchUp(v.store, await v.runs(), { latestId: v.latest.id, fetchImpl: v.fetchImpl, now: CATCH_NOW }), null);
+  delete process.env.ICS_CATCHUP; process.env.CARD_ICS_PER_DAY = '0';
+  assert.deepEqual(icsCatchUpDue(await v.runs(), v.latest.id), []);
+  delete process.env.CARD_ICS_PER_DAY;
+  // the window: a run sent on or after its end is the loop's own, a dry or unfinished run is never taken
+  const mkRun = (over) => ({ id: 'x', stage: 'sent', dry: false, started_at: '2026-12-04T11:30:00Z', counts: {}, ...over });
+  assert.equal(icsCatchUpDue([mkRun()], null).length, 1);
+  for (const over of [{ started_at: ICS_CATCHUP.before }, { started_at: '2026-11-28T23:59:00Z' }, { dry: true }, { stage: 'rendered' }, { counts: { ics_catchup: { done: true } } }]) assert.equal(icsCatchUpDue([mkRun(over)], null).length, 0, JSON.stringify(over));
+  assert.equal(icsCatchUpDue([mkRun()], 'x').length, 0, 'the newest run');
+  assert.deepEqual(icsCatchUpDue([mkRun({ id: 'first' }), mkRun({ id: 'resent', started_at: '2026-12-04T16:00:00Z' }), mkRun({ id: 'next', started_at: '2026-12-05T11:30:00Z' })], null).map((r) => r.id), ['next', 'resent'], 'a brief sent twice in a day: its newest run only');
 });
