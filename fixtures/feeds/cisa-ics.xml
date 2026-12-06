@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>ICS Advisories</title>
+    <link>https://www.cisa.gov/</link>
+<item>
+  <title>Example Water Telemetry Unit</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-01</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-321-01.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation of these vulnerabilities could allow an attacker to read stored telemetry.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Water Telemetry Unit are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Water Telemetry Unit &amp;lt;=1.0 (CVE-2026-700101, CVE-2026-700102)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 8.5&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Water Telemetry Unit&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Water and Wastewater Systems&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700101&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;8.5&lt;/td&gt;&lt;td&gt;HIGH&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Substation Gateway</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-02</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-321-02.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation of this vulnerability could allow an unauthenticated attacker to change device settings.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Substation Gateway are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Substation Gateway &amp;lt;=1.0 (CVE-2026-700103)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 9.1&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Substation Gateway&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Energy, Critical Manufacturing&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700103&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;9.1&lt;/td&gt;&lt;td&gt;CRITICAL&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Engineering Suite &amp; Tools</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-03</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-321-03.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;The vendor is assessing the impact of an inherited flaw.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Engineering Suite &amp;amp; Tools are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Engineering Suite &amp;amp; Tools &amp;lt;=1.0 (CVE-2026-700104)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 9.8&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Engineering Suite &amp;amp; Tools&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Critical Manufacturing&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700104&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;9.8&lt;/td&gt;&lt;td&gt;CRITICAL&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Panel Viewer</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-04</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-321-04.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation of this vulnerability could allow a local user to read a file.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Panel Viewer are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Panel Viewer &amp;lt;=1.0 (CVE-2026-700105)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 5.3&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Panel Viewer&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Energy&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700105&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;5.3&lt;/td&gt;&lt;td&gt;MEDIUM&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Building Controller</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-320-01</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-320-01.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation could allow command execution.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Building Controller are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Building Controller &amp;lt;=1.0 (CVE-2026-700106)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 7.2&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Building Controller&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Commercial Facilities&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700106&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;7.2&lt;/td&gt;&lt;td&gt;HIGH&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+&lt;p&gt;CISA has received reports that this vulnerability is being actively exploited.&lt;/p&gt;
+</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Drive Firmware</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-316-01</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-316-01.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation could cause a denial of service.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Drive Firmware are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Drive Firmware &amp;lt;=1.0 (CVE-2026-700107)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 7.5&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Drive Firmware&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Critical Manufacturing&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700107&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;7.5&lt;/td&gt;&lt;td&gt;HIGH&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Old Historian</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-300-01</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-300-01.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation could allow remote code execution.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Old Historian are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Old Historian &amp;lt;=1.0 (CVE-2026-700108)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 9.9&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Old Historian&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Energy&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700108&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;9.9&lt;/td&gt;&lt;td&gt;CRITICAL&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Protocol Library</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-05</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-321-05.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation could allow a remote attacker to crash the service.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Protocol Library are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Protocol Library &amp;lt;=1.0 (CVE-2026-700109)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 8.8&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Protocol Library&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Energy, Information Technology&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700109&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;8.8&lt;/td&gt;&lt;td&gt;HIGH&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Safety Relay</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-06</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-321-06.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation could allow modification of parameters.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Safety Relay are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Safety Relay &amp;lt;=1.0 (CVE-2026-700110)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 8.1&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Safety Relay&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Critical Manufacturing&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700110&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;8.1&lt;/td&gt;&lt;td&gt;HIGH&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Example Flow Computer</title>
+  <link>https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-07</link>
+  <description>&lt;p&gt;&lt;a href=&quot;https://github.com/cisagov/CSAF/blob/develop/csaf_files/OT/white/2026/icsa-26-321-07.json&quot;&gt;&lt;strong&gt;View CSAF&lt;/strong&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h2&gt;Summary&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Successful exploitation could allow a local attacker to gain privileges.&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;The following versions of Example Flow Computer are affected:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Example Flow Computer &amp;lt;=1.0 (CVE-2026-700111)&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;csaf-table&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS&lt;/th&gt;&lt;th&gt;Vendor&lt;/th&gt;&lt;th&gt;Equipment&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;v3 7.8&lt;/td&gt;&lt;td&gt;Example Vendor&lt;/td&gt;&lt;td&gt;Example Flow Computer&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;
+&lt;h3&gt;Background&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Critical Infrastructure Sectors: &lt;/strong&gt;Energy&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Countries/Areas Deployed: &lt;/strong&gt;Worldwide&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Vulnerabilities&lt;/h2&gt;
+&lt;div class=&quot;c-expandable-textbox__title&quot;&gt;CVE-2026-700111&lt;/div&gt;
+&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;CVSS Version&lt;/th&gt;&lt;th&gt;Base Score&lt;/th&gt;&lt;th&gt;Base Severity&lt;/th&gt;&lt;th&gt;Vector String&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;3.1&lt;/td&gt;&lt;td&gt;7.8&lt;/td&gt;&lt;td&gt;HIGH&lt;/td&gt;&lt;td&gt;CVSS:3.1/AV:N&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;
+
+&lt;p&gt;No known public exploitation specifically targeting these vulnerabilities has been reported to CISA at this time.&lt;/p&gt;</description>
+  <pubDate>Tue, 17 Nov 26 12:00:00 +0000</pubDate>
+  <dc:creator>CISA</dc:creator>
+</item>
+<item>
+  <title>Not an advisory</title>
+  <link>https://example.test/news-events/ics-advisories/icsa-26-321-99</link>
+  <description>&lt;p&gt;elsewhere&lt;/p&gt;</description>
+</item>
+  </channel>
+</rss>
