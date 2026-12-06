@@ -10,6 +10,8 @@ import { checkCoverage } from '../lib/coverage.js';
 import { ICS_FEED_URL } from '../lib/icsfeed.js';
 import { isIcsTechnique, techniqueName } from '../lib/attack.js';
 import { installFakeLLM, captureOutputs, readFixture } from './helpers.js';
+import { memoryStore } from '../lib/store-memory.js';
+import { hypeSweep, coverageOnlySweep } from '../lib/hype.js';
 
 beforeEach(() => { captureOutputs(); });
 
@@ -120,6 +122,9 @@ test('an ICS card that offers a Nuclei check says not to run it against a live c
   assert.ok(icsPage.includes('(Scanner queries for it are under Exposure queries below.)'));
   const plain = draftBody(row({ ...BASE, coverage }), { published: true });
   assert.ok(plain.includes('<h3>Check your own hosts</h3>') && !plain.includes('control-system story'));
+  // an ICS card drafted before the block existed: its re-checked coverage carries the CISA ICS row, and that is enough for the warning
+  const older = draftBody(row({ ...BASE, coverage: { ...coverage, lanes: [...coverage.lanes, { id: 'cisa_ics', category: 'Government', name: 'CISA ICS advisory', status: 'nothing found', detail: 'x', url: '' }] } }), { published: true });
+  assert.ok(older.includes('control-system story') && !older.includes('How far along'));
 });
 
 // ---- coverage lanes ------------------------------------------------------------------------------
@@ -165,7 +170,67 @@ test('coverage for an ICS card asks CISA\'s ICS advisories and the ICS research 
   assert.ok(!n3.calls.some((u) => u === ICS_FEED_URL || /dragos|claroty|kaspersky|forescout/.test(u)), 'a card that is not ICS asks none of it');
 });
 
-test('the card loop tells the coverage check when a thread is ICS', () => {
-  const hype = readFileSync(new URL('../lib/hype.js', import.meta.url), 'utf8');
-  assert.ok(hype.includes('ics: isIcsThread(thread, draft ? { draft } : null)'));
+// ---- the card loop, end to end ---------------------------------------------------------------------
+const uuid = (n) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
+async function loopWorld(over = {}) {
+  const store = memoryStore();
+  const brief = await store.insertBrief({ message_id: 'm1', brief_date: '2026-11-18', subject: 'brief', received_at: '2026-11-18T11:00:00Z' });
+  const run = await store.insertRun({ brief_id: brief.id, stage: 'sent' });
+  const hot = { id: uuid(1), run_id: run.id, ordinal: 1, status: 'extracted', title: 'Example substation gateway flaw exploited to change settings', summary: 'A SCADA gateway used in substations is exploited.',
+    priority: 1, selected: true, cves: [CVE], threat_actor: 'UNC0000', sector_relevance: ['energy'], attack_techniques: [], raw_iocs: { exposure: { only_if: ['internet-exposed'] } },
+    source_urls: ['https://www.cisa.gov/news-events/alerts/x', 'https://a.example.test/1', 'https://b.example.test/2'], sources: [], guidance: [], behaviors: [], samples: [], newIocs: [], repeatIocs: [], updates_story_id: null, ...over };
+  store._tables.stories.push(hot);
+  const feed = readFixture('feeds/cisa-ics.xml');
+  const fetchImpl = async (url) => {
+    const u = String(url); fetchImpl.calls.push(u);
+    if (u.includes('cisa.gov/sites/default/files/feeds')) return new Response(JSON.stringify({ vulnerabilities: [{ cveID: CVE, dateAdded: '2026-11-17' }] }), { status: 200 });
+    if (u === ICS_FEED_URL) return new Response(feed, { status: 200 });
+    return new Response('nope', { status: 404 });
+  };
+  fetchImpl.calls = [];
+  return { store, run, hot, fetchImpl };
+}
+const NOW = Date.parse('2026-11-18T13:00:00Z');
+const icsLanes = (cov) => (cov?.lanes || []).filter((l) => l.id === 'cisa_ics' || l.category === 'ICS / OT').map((l) => l.id).sort();
+
+test('the card loop: an ICS thread is drafted with the ICS schema and checked against the ICS sources, at the draft and at every later re-check', async () => {
+  const { store, run, fetchImpl } = await loopWorld();
+  const calls = installFakeLLM((user, n, req) => (req?.schemaName === 'card_draft_ics' ? { ...BASE, ics: ICS } : BASE));
+  const c = await hypeSweep(store, { run, fetchImpl, now: NOW });
+  assert.equal(c.drafted, 1, JSON.stringify(c)); assert.equal(c.errors, 0, JSON.stringify(c));
+  assert.equal(calls.filter((x) => /^card_draft/.test(x.schemaName)).map((x) => x.schemaName).join(), 'card_draft_ics');
+  const [d] = await store.listCardDrafts();
+  assert.equal(d.draft.ics.consequence_possible, 'manipulation');
+  assert.deepEqual(icsLanes(d.draft.coverage), ['cisa_ics', 'claroty_team82', 'dragos', 'forescout', 'kaspersky_ics']);
+  assert.equal(d.draft.coverage.lanes.find((l) => l.id === 'cisa_ics').status, 'published');
+  assert.ok(draftBody(d).includes('<h3>How far along</h3>'));
+  // a day on, the coverage-only sweep re-asks the same sources for the same card
+  const before = fetchImpl.calls.length;
+  const again = await coverageOnlySweep(store, { fetchImpl, now: NOW + 21 * 3600_000 });
+  assert.equal(again.coverage_checked, 1, JSON.stringify(again));
+  assert.ok(fetchImpl.calls.slice(before).includes(ICS_FEED_URL));
+  const [d2] = await store.listCardDrafts();
+  assert.equal(Date.parse(d2.draft.coverage.checked_at), NOW + 21 * 3600_000);
+  assert.deepEqual(icsLanes(d2.draft.coverage), ['cisa_ics', 'claroty_team82', 'dragos', 'forescout', 'kaspersky_ics']);
+});
+
+test('the card loop: a card drafted before the ICS shape existed gets the ICS sources at its next re-check; a card that is not ICS never does', async () => {
+  // an ICS thread whose stored draft has no ics block (drafted by the earlier code)
+  const a = await loopWorld();
+  installFakeLLM(() => BASE);
+  const id = (await a.store.insertCardDraft({ story_id: a.hot.id, thread_ids: [a.hot.id], title: BASE.title, score: 9, reasons: [], version: 1, status: 'draft', surfaced_at: '2026-11-18T12:00:00Z',
+    draft: { ...BASE, cves: [CVE], coverage: { checked_at: '2026-11-17T12:00:00Z', cves: [CVE], lanes: [], summary: {}, exposure: null } } })).id;
+  const r = await coverageOnlySweep(a.store, { fetchImpl: a.fetchImpl, now: NOW });
+  assert.equal(r.coverage_checked, 1, JSON.stringify(r));
+  const d = await a.store.getCardDraft(id);
+  assert.equal(d.draft.ics, undefined, 'a re-check never invents the block');
+  assert.deepEqual(icsLanes(d.draft.coverage), ['cisa_ics', 'claroty_team82', 'dragos', 'forescout', 'kaspersky_ics']);
+  // the same card about an office product
+  const b = await loopWorld({ title: 'Example mail gateway flaw exploited', summary: 'A mail appliance is exploited.', sector_relevance: ['all'] });
+  const id2 = (await b.store.insertCardDraft({ story_id: b.hot.id, thread_ids: [b.hot.id], title: BASE.title, score: 9, reasons: [], version: 1, status: 'draft', surfaced_at: '2026-11-18T12:00:00Z',
+    draft: { ...BASE, title: 'Example mail gateway flaw exploited', cves: [CVE], coverage: { checked_at: '2026-11-17T12:00:00Z', cves: [CVE], lanes: [], summary: {}, exposure: null } } })).id;
+  const r2 = await coverageOnlySweep(b.store, { fetchImpl: b.fetchImpl, now: NOW });
+  assert.equal(r2.coverage_checked, 1, JSON.stringify(r2));
+  assert.deepEqual(icsLanes((await b.store.getCardDraft(id2)).draft.coverage), []);
+  assert.ok(!b.fetchImpl.calls.includes(ICS_FEED_URL));
 });
