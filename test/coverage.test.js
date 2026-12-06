@@ -8,7 +8,7 @@ import {
   nicknameTerms, tenablePlugins,
   feedItems, matchItems, qids, rapid7Flags, redhatSummary, nvdSummary, etSids, coverageTerms,
   checkCoverage, diffCoverage, coverageStale, staleDiscovered, coverageTable, RECHECK_MS, ghFailure, ghTerm, aliases,
-  NUCLEI_FOLDERS, nucleiTemplates, NUCLEI_ADVICE,
+  NUCLEI_FOLDERS, nucleiTemplates, NUCLEI_ADVICE, nvdVendorAdvisories,
 } from '../lib/coverage.js';
 import { draftBody } from '../lib/carddraft.js';
 
@@ -374,4 +374,50 @@ test('Nuclei: a template appearing is said with what it means; an AI card page s
   assert.ok(page.includes('Run it only against systems you own or are authorised to test'));
   assert.ok(!draftBody(row(before), { published: true }).includes('Check your own hosts'));
   assert.ok(!draftBody(row(null), { published: true }).includes('Check your own hosts'));
+});
+
+// ---- the Vendor row: the advisory the CVE's own record points to ----------------------------------------
+const nvdRecord = (over = {}) => ({ vulnerabilities: [{ cve: { id: CVE, published: '2026-10-22T00:00:00', sourceIdentifier: 'productcert@vendor.example.test', references: [], ...over } }] });
+
+test('vendor advisories from a CVE record: the assigner\'s own page or one NVD tagged, never NVD itself, a file or a stranger\'s page', () => {
+  const own = { url: 'https://cert.vendor.example.test/advisories/a-1.html', source: 'productcert@vendor.example.test' };
+  assert.deepEqual(nvdVendorAdvisories(nvdRecord({ references: [own] })), [{ url: own.url, by: 'listed in the CVE record by its assigner (vendor.example.test)' }]);
+  const tagged = { url: 'https://other.example.test/bulletin/7', source: 'cve@mitre.example.test', tags: ['Vendor Advisory'] };
+  assert.deepEqual(nvdVendorAdvisories(nvdRecord({ references: [own, tagged] })).map((a) => a.by), ['tagged a vendor advisory by NVD', 'listed in the CVE record by its assigner (vendor.example.test)'], 'NVD\'s own tag comes first');
+  for (const [why, ref] of [
+    ['a machine-readable copy', { ...own, url: 'https://cert.vendor.example.test/csaf/a-1.json' }],
+    ['a PDF', { ...own, url: 'https://cert.vendor.example.test/a-1.pdf' }],
+    ['plain http', { ...own, url: 'http://cert.vendor.example.test/a-1.html' }],
+    ['a page on another domain, untagged', { ...own, url: 'https://news.example.test/story' }],
+    ['a look-alike domain', { ...own, url: 'https://evilvendor.example.test.attacker.example.test/a' }],
+    ['a reference someone else added on the vendor\'s domain', { ...own, source: 'someone@else.example.test' }],
+    ['NVD itself, even tagged', { url: `https://nvd.nist.gov/vuln/detail/${CVE}`, source: 'x', tags: ['Vendor Advisory'] }],
+    ['not a URL', { ...own, url: 'see the vendor' }],
+  ]) assert.deepEqual(nvdVendorAdvisories(nvdRecord({ references: [ref] })), [], why);
+  assert.deepEqual(nvdVendorAdvisories(nvdRecord({ sourceIdentifier: '134c704f-9b21-4f2e-91b3-4a467353bcc0', references: [own] })), [], 'an assigner with no domain: only a tag counts');
+  assert.equal(nvdVendorAdvisories(nvdRecord({ references: [1, 2, 3].map((n) => ({ ...own, url: `https://cert.vendor.example.test/a-${n}.html` })) })).length, 2, 'at most two a CVE');
+  assert.deepEqual(nvdVendorAdvisories(null), []); assert.deepEqual(nvdVendorAdvisories({}), []);
+});
+
+test('the Vendor row links the advisory the CVE record points to; NVD among the sources is never the vendor', async () => {
+  const withRecord = (record) => { const base = fakeNet(); const impl = async (url, opts) => (String(url).includes('services.nvd.nist.gov') ? new Response(JSON.stringify(record), { status: 200 }) : base(url, opts)); return impl; };
+  const adv = 'https://cert.vendor.example.test/advisories/a-1.html';
+  const record = nvdRecord({ references: [{ url: adv, source: 'productcert@vendor.example.test' }] });
+  const nvdPage = `https://nvd.nist.gov/vuln/detail/${CVE.toLowerCase()}`;
+  // the case that prompted it: press coverage and NVD among the sources, the vendor's page only in the record
+  const cov = await checkCoverage({ cves: [CVE], sources: ['https://news.example.test/story', nvdPage], fetchImpl: withRecord(record), githubToken: '', ...quick });
+  assert.deepEqual([byId(cov, 'vendor').status, byId(cov, 'vendor').url], ['published', adv]);
+  assert.equal(byId(cov, 'vendor').detail, `${CVE}: listed in the CVE record by its assigner (vendor.example.test); not among the thread's sources`);
+  assert.deepEqual(cov.vendor_advisories, [{ url: adv, by: 'listed in the CVE record by its assigner (vendor.example.test)', cve: CVE, known: false }]);
+  // the brief linked it already
+  const known = await checkCoverage({ cves: [CVE], sources: [`${adv}?utm=x`], fetchImpl: withRecord(record), githubToken: '', ...quick });
+  assert.match(byId(known, 'vendor').detail, /; among the thread's sources$/); assert.equal(known.vendor_advisories[0].known, true);
+  // a record that lists none: NVD among the sources no longer fills the row; a CERT page still does
+  const none = await checkCoverage({ cves: [CVE], sources: ['https://news.example.test/story', nvdPage], fetchImpl: withRecord(nvdRecord()), githubToken: '', ...quick });
+  assert.equal(byId(none, 'vendor').status, 'nothing found'); assert.equal(none.vendor_advisories, undefined);
+  const cert = await checkCoverage({ cves: [CVE], sources: [nvdPage, 'https://www.cisa.gov/news-events/alerts/x'], fetchImpl: withRecord(nvdRecord()), githubToken: '', ...quick });
+  assert.deepEqual([byId(cert, 'vendor').status, byId(cert, 'vendor').url], ['published', 'https://www.cisa.gov/news-events/alerts/x']);
+  // NVD unreachable: the row falls back to the sources and nothing throws
+  const down = await checkCoverage({ cves: [CVE], sources: ['https://www.cisa.gov/news-events/alerts/x'], fetchImpl: fakeNet({ nvd: false }), githubToken: '', ...quick });
+  assert.equal(byId(down, 'vendor').url, 'https://www.cisa.gov/news-events/alerts/x');
 });

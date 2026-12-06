@@ -159,8 +159,10 @@ and are scrubbed with the repo's hygiene rules.
 
 **Detection coverage, checked automatically** (`lib/coverage.js`). The model never claims product
 coverage; the pipeline asks the public sources instead and prints what each one said. Every draft
-and every published card carries a table built from: the impacted vendor's own page (a primary
-source among the thread's sources), CISA KEV, NVD (CVSS), Rapid7's vulnerability database (its
+and every published card carries a table built from: the impacted vendor's own page (the advisory the
+CVE's record points to: a reference NVD tagged a vendor advisory, or one its assigner listed on its
+own domain; failing that a vendor, CERT or research page among the thread's sources, never NVD
+itself; the row says whether the thread ever read that advisory), CISA KEV, NVD (CVSS), Rapid7's vulnerability database (its
 own InsightVM coverage flag), Qualys ThreatPROTECT and Security Blog posts (the QIDs they print; the
 QID knowledge base itself needs a login, so a hand card's "nothing published" scanner row is
 corrected on the page the day Qualys prints one), Red Hat security data
