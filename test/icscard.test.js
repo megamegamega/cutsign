@@ -316,8 +316,21 @@ test('the one-time ICS re-draft leaves every other card alone, and a request tha
   await quiet({ draftOver: { ics: ICS } }, 'a card that already has the block');
   await quiet({ draftOver: { ics_reshape: { at: '2026-12-06T20:00:00Z', error: 'x' } } }, 'a card already asked once');
   await quiet({ draftOver: { archived_on: '2026-12-04' } }, 'an archived card');
+  // a vendor advisory about to be read, or read within the day, may revise the card by itself, in the ICS shape
+  const adv = { url: 'https://cert.vendor.example.test/a-1.html', cve: CVE, by: 'x', known: false };
+  const cov = (extra) => ({ checked_at: '2026-12-06T19:30:00Z', cves: [CVE], lanes: [ICS_LANE], summary: {}, exposure: null, ...extra });
+  await quiet({ draftOver: { coverage: cov({ vendor_advisories: [adv] }) } }, 'a vendor advisory still waits to be read');
+  await quiet({ draftOver: { coverage: cov({ vendor_advisories: [adv] }), vendor_read: { [adv.url]: { at: '2026-12-06T15:00:00Z', done: true, tries: 1 } } } }, 'a vendor advisory read within the day');
   process.env.LLM_BATCH = '0';
   try { await quiet({}, 'batching switched off: no live call is made for this'); } finally { delete process.env.LLM_BATCH; }
+  {
+    _resetBatchMode();
+    const w2 = await olderCardWorld({ draftOver: { coverage: cov({ vendor_advisories: [adv] }), vendor_read: { [adv.url]: { at: '2026-12-05T15:00:00Z', done: true, tries: 1 } } } });
+    installFakeLLM(() => { throw new Error('no live call is expected'); });
+    const b2 = installFakeBatch(() => ({ ...BASE, ics: ICS }));
+    await hypeSweep(w2.store, { run: w2.today, fetchImpl: w2.fetchImpl, now: w2.now });
+    assert.equal(b2.submitted.length, 1, 'an advisory read more than a day ago no longer holds the re-draft back');
+  }
   // the Batches API refuses the request: written on the card, said once, and the next sweep does not ask again
   _resetBatchMode();
   const w = await olderCardWorld();

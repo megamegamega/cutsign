@@ -188,6 +188,20 @@ re-asked daily for every published card and every hand-written card (stored on t
 story row, rendered under the hand-written table by the card page's script), and a lane that moved
 is posted to Discord.
 
+**Vendor advisories the thread never read.** When the Vendor row finds an advisory the CVE record
+points to that is not among the thread's sources, a published AI card has a fact gap: its scope and
+fix came from press coverage. The watch tick closes it (`lib/update.js` `followVendorAdvisory`): one
+such advisory a tick is fetched, read by the light model against what the story already states as
+affected and fixed, and stored as a development on the story's watch, which is revived or created
+so later edits of the advisory are caught like any watched page. A material reading (a wider
+affected list, a fix or the lack of one) revises the card in the same tick's card loop, and the
+drafter is given the developments behind the new facts with each page's own text
+(`<developments>`, `lib/hype.js` `developmentsFor`), not only the news that something changed; the
+advisory becomes a cited source. What became of each advisory is written on the card
+(`vendor_read`): read once, tried three times if it cannot be read, then left. Subscribers hear
+of the re-issue under the usual rule (a major fact the card did not hold). `VENDOR_FOLLOWUP=0`
+turns it off.
+
 **Exposure queries, generated automatically** (`lib/exposure.js`). The same check writes the
 generic half of an external-attack-surface alert for every card: Shodan's `vuln:` query per CVE,
 and, from the CPE configurations NVD publishes for the CVE, a Shodan `cpe:` query, a Shodan

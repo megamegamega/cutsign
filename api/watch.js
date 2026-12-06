@@ -15,7 +15,7 @@ import { authorized } from '../lib/auth.js';
 import { postDiscord } from '../lib/discord.js';
 import { hypeSweep, coverageOnlySweep, actionsOnlySweep, enrichOnlySweep } from '../lib/hype.js';
 import { intake } from '../lib/intake.js';
-import { applyUpdate } from '../lib/update.js';
+import { applyUpdate, followVendorAdvisory } from '../lib/update.js';
 import { collectJobs } from '../lib/jobs.js';
 import { cardChecksSweep } from '../lib/cardchecks.js';
 
@@ -72,6 +72,17 @@ export default async function handler(req, res) {
       for (const u of rec.updates || []) await applyUpdate(store, u);
       updates = { mails: rec.seen, applied: (rec.updates || []).length };
     } catch (e) { updates = { error: String(e?.message || e).slice(0, 160) }; await postDiscord(`Cutsign ✖ inbox poll on the watch tick failed: ${updates.error}`); }
+    // A vendor advisory a card's CVE record points to and its thread never read (found by the daily coverage
+    // check; lib/hype.js pendingVendorAdvisories) is read as a development of its story: one a tick, and only
+    // early in the tick, so the card loop below revises the card from it with the tick's own deadlines.
+    let vendor = {};
+    try {
+      const next = (actions.vendor_pending || [])[0];
+      if (next && Date.now() - started < 120_000) vendor = await followVendorAdvisory(store, next);
+      vendor.waiting = Math.max(0, (actions.vendor_pending || []).length - (next ? 1 : 0));
+    } catch (e) { vendor = { error: String(e?.message || e).slice(0, 160) }; }
+    delete actions.vendor_pending; // the list is for this step, not for the tick's answer
+    mark('vendor');
     // every CVE story of the last 30 days has a watch: what an older rule skipped (quick reads) is opened
     // here without anyone finding it; nothing is extended, so watches still expire on their own
     // (the active watches are read once for all of these runs: lib/watch.js openMissingWatches)
@@ -129,7 +140,7 @@ export default async function handler(req, res) {
     mark('coverage');
     mark('end');
     console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich })}`);
-    return res.json({ ok: true, ...counts, jobs, actions, updates, opened, card_checks: cardChecks, coverage, hype, enrich, seconds: secs });
+    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, enrich, seconds: secs });
   } catch (e) {
     // before migration 0002 is applied the tables don't exist — skip quietly instead of alerting on every tick
     if (/watch(es|_events)/.test(String(e?.message)) && /does not exist|could not find|schema cache/i.test(String(e?.message))) {

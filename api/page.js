@@ -854,7 +854,7 @@ export default async function handler(req, res) {
     try { d.drafts = (await store.listCardDrafts({ status: 'draft', limit: 30, columns: 'id,thread_ids,version,surfaced_at' })).filter((x) => x.surfaced_at); } catch { d.drafts = []; }
     try { // web view: recent watch events regardless of digested/notified state
       const cutoff = Date.now() - 48 * 3600 * 1000;
-      d.watchEvents = dedupeEvents((await store.listWatchEvents({})).filter((e) => new Date(e.created_at).getTime() >= cutoff));
+      d.watchEvents = dedupeEvents((await store.listWatchEvents({ since: new Date(cutoff).toISOString() })).filter((e) => new Date(e.created_at).getTime() >= cutoff));
     } catch { /* watches table absent — keep whatever buildDigestData found */ }
 
     if (view === 'agent' && json) {
