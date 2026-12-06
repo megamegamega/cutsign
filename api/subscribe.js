@@ -3,10 +3,11 @@
 //   GET  /api/subscribe?confirm=T  the link in that mail                     → subscribed
 //   GET  /api/subscribe?unsub=T    the link in every card mail                → a page with one button; nothing changes
 //   POST /api/subscribe?unsub=T    that button, or the one-click List-Unsubscribe POST → unsubscribed
-// Answers are small HTML pages that never echo the address.
+// Answers are small HTML pages that never echo the address. A sign-up and a confirmation are posted to the
+// operator's Discord with the address masked and the request's country and region (lib/subscribe.js).
 
 import { supabaseStore } from '../lib/db.js';
-import { subscribe, confirm, unsubscribeRequest, unsubscribeAskPage, resultPage, validToken } from '../lib/subscribe.js';
+import { subscribe, confirm, unsubscribeRequest, unsubscribeAskPage, resultPage, validToken, roughGeo } from '../lib/subscribe.js';
 
 const MAX_BYTES = 10_000;
 
@@ -33,10 +34,10 @@ export default async function handler(req, res) {
   try {
     const store = supabaseStore();
     if (unsub !== null) { const k = await unsubscribeRequest(store, unsub, req.method); return page(res, 200, k === 'ask' ? unsubscribeAskPage(unsub) : resultPage(k)); }
-    if (conf !== null) return page(res, 200, resultPage(validToken(conf) && await confirm(store, conf) ? 'confirmed' : 'unknown'));
+    if (conf !== null) return page(res, 200, resultPage(validToken(conf) && await confirm(store, conf, { geo: roughGeo(req.headers) }) ? 'confirmed' : 'unknown'));
     if (req.method !== 'POST') { res.statusCode = 302; res.setHeader('Location', '/?view=cards'); return res.end(''); }
     const f = fields(await readBody(req), req.headers['content-type'] || '');
-    const r = await subscribe(store, { email: f.email, honeypot: f.website });
+    const r = await subscribe(store, { email: f.email, honeypot: f.website, geo: roughGeo(req.headers) });
     return page(res, r.status === 'invalid' ? 400 : 200, resultPage(r.status));
   } catch (e) {
     const m = String(e?.message || e);

@@ -281,7 +281,9 @@ mail is taken as fact.
 
 **Subscriber mail** (`lib/subscribe.js`, `api/subscribe.js`, table from `supabase/migrations/0006_card_subscribers.sql`).
 The cards index and every AI card page carry a sign-up form; the hand-written cards get the same
-form from `lifecycle.js`. An address is stored pending, mailed a confirmation link, and only after
+form from `lifecycle.js`. A sign-up and a confirmation are each posted to Discord with the address
+masked (first character and domain) and the country and region of the request, never the city or
+the IP address, and neither is stored; a confirmation line also gives the confirmed count. An address is stored pending, mailed a confirmation link, and only after
 that link is opened does it get mail: a copy of the daily read each morning (sent right after the
 operator's, once per run; the operator's own address is skipped), one message per new verdict card
 (an AI card at its first publication, a hand-written card when the sweep first sees it in the

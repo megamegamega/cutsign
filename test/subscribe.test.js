@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryStore } from '../lib/store-memory.js';
 import { readFileSync } from 'node:fs';
+import { maskEmail, roughGeo } from '../lib/subscribe.js';
 import { subscribe, confirm, unsubscribe, unsubscribeRequest, unsubscribeAskPage, notifyCardPublished, notifyDailyReport, announceHandCards, validEmail, resultPage, subscribeForm, MAX_REQUESTS_PER_HOUR } from '../lib/subscribe.js';
 import { CARDS } from '../lib/cards.js';
 import { cardPdfUrl, fetchCardPdf, PDF_MAX_BYTES } from '../lib/pdf.js';
@@ -209,4 +210,55 @@ test('card PDF: rendered once per card, not per subscriber; anything but a real 
   assert.equal(cardPdfUrl(`${SITE}/?view=draft&id=1`), null);
   assert.equal(cardPdfUrl(`${SITE}/cards/../api/x`), null);
   assert.equal(await fetchCardPdf('not a url', { fetchImpl: quiet }), null);
+});
+
+test('Discord hears of a sign-up and of a confirmation: the address masked, the country and region only, and nothing for bots, bad addresses or repeats', async () => {
+  const { emails, discord } = captureOutputs();
+  const store = memoryStore();
+  // masking: the first character and the domain; nothing that could carry markup or a mention
+  assert.equal(maskEmail('Reader.Name+tag@Example.test '), 'r…@example.test');
+  assert.equal(maskEmail('`@everyone.example.test'), '?…@everyone.example.test');
+  assert.equal(maskEmail('a@b`c<d>.example.test'), 'a…@b?c?d?.example.test');
+  assert.equal(maskEmail('nope'), '(no address)'); assert.equal(maskEmail(''), '(no address)');
+  // geo: two short codes from the platform's headers; no city, no address, and nothing that is not a code
+  assert.equal(roughGeo({ 'x-vercel-ip-country': 'US', 'x-vercel-ip-country-region': 'MD', 'x-vercel-ip-city': 'Example%20City', 'x-forwarded-for': '203.0.113.9' }), 'US-MD');
+  assert.equal(roughGeo({ 'x-vercel-ip-country': 'de' }), 'DE');
+  assert.equal(roughGeo({ 'x-vercel-ip-country': 'US', 'x-vercel-ip-country-region': '@everyone' }), 'US');
+  assert.equal(roughGeo({ 'x-vercel-ip-country': 'somewhere <b>', 'x-vercel-ip-country-region': 'MD' }), 'location unknown');
+  assert.equal(roughGeo({}), 'location unknown'); assert.equal(roughGeo(undefined), 'location unknown');
+
+  await subscribe(store, { email: 'Reader.Name@Example.test', now, site: SITE, geo: 'US-MD' });
+  assert.deepEqual(discord, ['Cutsign ✉ sign-up requested: `r…@example.test` from US-MD. Confirmation mail sent; nothing is mailed until the link is opened.']);
+  assert.ok(!discord.join('\n').includes('reader.name'), 'the address itself never reaches Discord');
+  // not for a bot, a bad address, or a capped flood
+  await subscribe(store, { email: 'bot@example.test', honeypot: 'x', now, site: SITE, geo: 'US-MD' });
+  await subscribe(store, { email: 'not an address', now, site: SITE, geo: 'US-MD' });
+  assert.equal(discord.length, 1);
+  // asking again before confirming: a new link, said as such
+  await subscribe(store, { email: 'reader.name@example.test', now: now + 60_000, site: SITE });
+  assert.equal(discord[1], 'Cutsign ✉ sign-up requested: `r…@example.test` from location unknown (asked before; a new confirmation link). Confirmation mail sent; nothing is mailed until the link is opened.');
+  // confirmed: once, with the count; opening the link again says nothing
+  const tok = tokenOf(emails.at(-1));
+  assert.equal(await confirm(store, tok, { now: now + 120_000, geo: 'US-VA' }), 'confirmed');
+  assert.equal(discord[2], 'Cutsign ✉ subscription confirmed: `r…@example.test` (link opened from US-VA). 1 confirmed subscriber now.');
+  assert.equal(await confirm(store, tok, { now: now + 180_000, geo: 'US-VA' }), 'confirmed');
+  assert.equal(discord.length, 3);
+  // already subscribed and asking again: the reminder mail, no Discord line
+  await subscribe(store, { email: 'reader.name@example.test', now: now + 240_000, site: SITE, geo: 'US-MD' });
+  assert.equal(discord.length, 3);
+  // a second reader: the count grows
+  await subscribe(store, { email: 'second@example.test', now: now + 300_000, site: SITE, geo: 'GB-ENG' });
+  await confirm(store, tokenOf(emails.at(-1)), { now: now + 360_000, geo: 'GB-ENG' });
+  assert.equal(discord.at(-1), 'Cutsign ✉ subscription confirmed: `s…@example.test` (link opened from GB-ENG). 2 confirmed subscribers now.');
+  // a store whose count cannot be read still confirms and still says so
+  await subscribe(store, { email: 'third@example.test', now: now + 400_000, site: SITE });
+  const broken = { ...store, listSubscribers: async () => { throw new Error('down'); } };
+  assert.equal(await confirm(broken, tokenOf(emails.at(-1)), { now: now + 460_000 }), 'confirmed');
+  assert.equal(discord.at(-1), 'Cutsign ✉ subscription confirmed: `t…@example.test` (link opened from location unknown).');
+});
+
+test('wiring: the subscribe endpoint passes the request\'s rough location to both the sign-up and the confirmation', () => {
+  const src = readFileSync(new URL('../api/subscribe.js', import.meta.url), 'utf8');
+  assert.match(src, /subscribe\(store, \{ email: f\.email, honeypot: f\.website, geo: roughGeo\(req\.headers\) \}\)/);
+  assert.match(src, /confirm\(store, conf, \{ geo: roughGeo\(req\.headers\) \}\)/);
 });
