@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findUpdatedStory, isNovelBehavior, fingerprint, linkSiblings } from '../lib/diff.js';
+import { findUpdatedStory, isNovelBehavior, fingerprint, linkSiblings, actorNames } from '../lib/diff.js';
 import { memoryStore } from '../lib/store-memory.js';
 import { intake } from '../lib/intake.js';
 import { driveRuns } from '../lib/pipeline.js';
@@ -106,4 +106,18 @@ test('day two of the same campaign: marked as an update, restated IoCs and known
   assert.match(second, /fresh-c2\[\.\]org/, 'the new IoC is shown');
   assert.match(second, /Behaviors already reported \(2\)/, 'yesterday\'s behaviors fold away');
   assert.match(second, /★ NEW<\/span>Persistence/, 'the new behavior shows with its readable label');
+});
+
+test('update matching: one actor under different alias lists is the same actor; an IoC in common is still required', () => {
+  const day1 = prior({ id: 'd1', threat_actor: 'TGR-STA-1128 (CyberAv3ngers, Storm-0784)', iocs: ['ip1', 'ip2'] });
+  const day4 = { threat_actor: 'TGR-STA-1128 (Cyber Av3ngers)' };
+  assert.equal(findUpdatedStory(day4, new Set(['ip1']), [day1])?.id, 'd1', 'the case that prompted it');
+  assert.equal(findUpdatedStory(day4, new Set(['other']), [day1]), null, 'no IoC in common: not linked');
+  assert.equal(findUpdatedStory({ threat_actor: 'Storm-0784' }, new Set(['ip2']), [day1])?.id, 'd1', 'an alias alone');
+  assert.equal(findUpdatedStory({ threat_actor: 'APT28 aka Fancy Bear' }, new Set(['x']), [prior({ id: 'p', threat_actor: 'Fancy Bear / Forest Blizzard', iocs: ['x'] })])?.id, 'p');
+  assert.equal(findUpdatedStory({ threat_actor: 'Storm-0785' }, new Set(['ip2']), [day1]), null, 'a different designator');
+  assert.equal(findUpdatedStory({ threat_actor: 'Unknown (state-sponsored)' }, new Set(['ip1']), [prior({ id: 'u', threat_actor: 'unknown threat actors (state-sponsored)', iocs: ['ip1'] })])?.id ?? null, null, 'words that name no one match nothing');
+  assert.equal(findUpdatedStory({ threat_actor: 'UNC1 (Abc)' }, new Set(['x']), [prior({ id: 's', threat_actor: 'UNC2 (Abc)', iocs: ['x'] })]), null, 'names under four characters are not names');
+  assert.deepEqual([...actorNames('TGR-STA-1128 (Cyber Av3ngers, Storm-0784)')], ['tgrsta1128', 'cyberav3ngers', 'storm0784']);
+  assert.deepEqual([...actorNames(null)], []); assert.deepEqual([...actorNames('unknown')], []);
 });
