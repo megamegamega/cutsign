@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nvdCpes, productName, exposureQueries, exposureTable, namedProducts, countHtml, SCOPE_NOTE } from '../lib/exposure.js';
+import { nvdCpes, productName, exposureQueries, exposureTable, namedProducts, countHtml, SCOPE_NOTE, icsProtocols, ICS_PROTOCOLS, MAX_PROTOCOLS } from '../lib/exposure.js';
 
 const CVE = 'CVE-2026-424242';
 const nvd = (cpeMatch) => ({ vulnerabilities: [{ cve: { id: CVE, configurations: [{ nodes: [{ operator: 'OR', cpeMatch }] }] } }] });
@@ -128,4 +128,46 @@ test('namedProducts: version numbers in an affected line are the range, not the 
   assert.deepEqual(namedProducts({ title: 'Node-RED HTTP missing-auth flaw CVE-2026-58115 exploited' }), ['Node-RED']);
   assert.deepEqual(namedProducts({ title: 'Linux kernel IPv4 TCP use-after-free CVE-2026-33096 exploited on Rocky Linux hosts' }), []);
   assert.deepEqual(namedProducts({ title: 'Synology warns of C3RB3R ransomware on NAS devices running Synology DSM', exclude: ['C3RB3R'] }), ['Synology DSM']);
+});
+
+test('icsProtocols: the protocols a campaign names, else the general five when it speaks of controllers at large, else none', () => {
+  const ids = (t) => icsProtocols(t).protocols.map((p) => `${p.id}:${p.port}`);
+  assert.deepEqual(ids('Campaign targets exposed PLCs at water and energy organizations'), ['enip:44818', 'modbus:502', 's7:102', 'dnp3:20000', 'bacnet:47808']);
+  assert.equal(icsProtocols('Campaign targets exposed PLCs at water and energy organizations').general, true);
+  assert.deepEqual(ids('Vendor urges customers to take ControlLogix devices off the internet; Modbus gateways also named'), ['enip:44818', 'modbus:502']);
+  assert.equal(icsProtocols('Modbus gateways named').general, false);
+  assert.deepEqual(ids('Unitronics Vision PLCs defaced at a water utility'), ['pcom:20256'], 'a named protocol is not widened to the general five');
+  assert.deepEqual(ids('Attackers reprogram S7-1200 controllers over DNP3 and BACnet links'), ['s7:102', 'dnp3:20000', 'bacnet:47808']);
+  // an ICS story with no protocol port to count: a gateway's web interface, a vendor name alone
+  assert.deepEqual(ids('Flow editor flaw on Siemens SIMATIC IoT2050 gateways exploited'), []);
+  assert.deepEqual(ids('Refrigeration controller web interface flaws allow takeover'), []);
+  assert.deepEqual(ids('Attackers reach domain controllers through an exposed VPN'), []);
+  assert.deepEqual(ids('Acme Holdings PLC discloses a breach'), ['enip:44818', 'modbus:502', 's7:102', 'dnp3:20000', 'bacnet:47808'], 'the wording rule alone would take a company suffix: the caller asks only for ICS threads');
+  assert.equal(icsProtocols(ICS_PROTOCOLS.map((p) => p.name).join(', ') + ', Modbus, Unitronics, CODESYS, Tridium, Omron PLC').protocols.length, MAX_PROTOCOLS);
+  assert.deepEqual(ids(''), []); assert.deepEqual(ids(null), []);
+  assert.equal(new Set(ICS_PROTOCOLS.map((p) => p.port)).size, ICS_PROTOCOLS.length);
+});
+
+test('exposureQueries: a control-system campaign gets a port query per protocol, last, with the scope placeholder; no other campaign does', () => {
+  const text = 'Campaign targets exposed PLCs at water and energy organizations';
+  assert.equal(exposureQueries({ cves: [], icsText: text }).items.length, 0, 'not an ICS thread: nothing, whatever the wording');
+  const noCve = exposureQueries({ cves: [], ics: true, icsText: text });
+  assert.deepEqual(noCve.items.map((i) => [i.engine, i.kind, i.for, i.query]), [
+    ['shodan', 'protocol', 'EtherNet/IP (CIP)', 'port:44818'], ['shodan', 'protocol', 'Modbus/TCP', 'port:502'], ['shodan', 'protocol', 'Siemens S7 (ISO-TSAP)', 'port:102'],
+    ['shodan', 'protocol', 'DNP3', 'port:20000'], ['shodan', 'protocol', 'BACnet/IP', 'port:47808']]);
+  assert.deepEqual(noCve.protocols, ['enip', 'modbus', 's7', 'dnp3', 'bacnet']);
+  assert.match(noCve.note, /No CVE in this campaign, so no query is exact/);
+  assert.ok(noCve.items.every((i) => /names no protocol/.test(i.note) && /not a count of vulnerable devices/.test(i.note) && /net:<your_ranges>/.test(i.note) && i.url === `https://www.shodan.io/search?query=port%3A${i.query.slice(5)}`));
+  // with a CVE: the exact queries first, the named protocol after them, the CVE note unchanged
+  const both = exposureQueries({ cves: [CVE], cpes: [], ics: true, icsText: 'Modbus gateway flaw exploited' });
+  assert.deepEqual(both.items.map((i) => i.query), [`vuln:${CVE}`, 'port:502']);
+  assert.match(both.items[1].note, /^Named in the campaign\./); assert.match(both.note, /NVD has not published CPE/);
+  // a full block keeps room for them
+  const many = Array.from({ length: 4 }, (_, n) => ({ part: 'a', vendor: `v${n}`, product: `p${n}`, cpe23: `cpe:2.3:a:v${n}:p${n}`, ranges: [] }));
+  const full = exposureQueries({ cves: [CVE, 'CVE-2026-424243', 'CVE-2026-424244'], cpes: many, ics: true, icsText: text });
+  assert.equal(full.items.length, 16); assert.deepEqual(full.items.slice(-5).map((i) => i.kind), Array(5).fill('protocol'));
+  // an ICS campaign with nothing to count keeps the plain note and has no protocols key
+  const none = exposureQueries({ cves: [], ics: true, icsText: 'Refrigeration controller web interface flaws' });
+  assert.equal(none.items.length, 0); assert.match(none.note, /nothing an internet scanner keys on/); assert.ok(!('protocols' in none));
+  assert.match(exposureTable(noCve), /<pre style="margin:4px 0">port:44818<\/pre>/);
 });

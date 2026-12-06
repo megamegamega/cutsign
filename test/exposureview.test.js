@@ -83,6 +83,11 @@ test('exposureReport: a count only where Shodan gave one; the week-ago point; th
   assert.equal(q('product:"Widget Server"').change_7d, -400);
   // the alias matches far more services, the CVE tag is the exact one
   assert.deepEqual(w.headline, { query: 'vuln:CVE-2026-1000', kind: 'cve', count: 120, counted_at: AT, change_7d: 20 });
+  // a protocol's port is the whole population speaking it: listed with its count, never the headline or the ranking
+  const proto = (items) => exposureReport([CARDS[2]], { coverageOf: () => ({ checked_at: AT, exposure: { note: null, shodan: { status: 'ok' }, items, trend: [] } }), kevOf: () => ({}), base: 'https://cutsign.example.test', now: Date.parse('2026-11-13T12:00:00Z') }).cards[0];
+  const only = proto([item('protocol', 'Modbus/TCP', 'port:502', 'counted', 800000)]);
+  assert.equal(only.headline, null); assert.equal(only.queries[0].count, 800000); assert.equal(only.queries[0].kind, 'protocol');
+  assert.equal(proto([item('protocol', 'Modbus/TCP', 'port:502', 'counted', 800000), item('product', 'acme:plc', 'product:"Acme PLC"', 'counted', 40)]).headline.query, 'product:"Acme PLC"');
   // a card whose only query matched nothing has no headline
   assert.equal(report().cards.find((c) => c.card === 'gizmo-2026').headline, null);
 });

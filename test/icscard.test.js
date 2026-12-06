@@ -11,7 +11,8 @@ import { ICS_FEED_URL } from '../lib/icsfeed.js';
 import { isIcsTechnique, techniqueName } from '../lib/attack.js';
 import { installFakeLLM, installFakeBatch, captureOutputs, readFixture } from './helpers.js';
 import { memoryStore } from '../lib/store-memory.js';
-import { hypeSweep, coverageOnlySweep, ICS_SHAPE_SINCE } from '../lib/hype.js';
+import { hypeSweep, coverageOnlySweep, ICS_SHAPE_SINCE, dayOneIds, ICS_SLOT_REASON, P1_REASON } from '../lib/hype.js';
+import { buildDigestData } from '../lib/render.js';
 import { collectJobs } from '../lib/jobs.js';
 import { _setBatchAPI } from '../lib/llm.js';
 import { _resetBatchMode } from '../lib/batchmode.js';
@@ -157,6 +158,11 @@ test('coverage for an ICS card asks CISA\'s ICS advisories and the ICS research 
   const cats = cov.lanes.map((l) => l.category);
   assert.ok(cats.indexOf('ICS / OT') > cats.lastIndexOf('Government') && cats.indexOf('ICS / OT') < cats.indexOf('VM scanners'), 'printed after Government, before the scanners');
 
+  // exposure: an ICS card's block asks the port of each protocol the card names, CVE or none; the same words on any other card ask nothing
+  const worded = { cves: [], title: 'Example Modbus gateways reached from the internet', summaryText: 'Operators should close the path.', affected: ['Gateways speaking DNP3'], fetchImpl: net(), ...quick };
+  assert.deepEqual((await checkCoverage({ ...worded, ics: true })).exposure.items.map((i) => [i.kind, i.query]), [['protocol', 'port:502'], ['protocol', 'port:20000']]);
+  assert.deepEqual((await checkCoverage({ ...worded, ics: true, icsText: 'Unitronics controllers' })).exposure.items.map((i) => i.query), ['port:20256'], 'the caller\'s text, when given, is what is read');
+  assert.deepEqual((await checkCoverage({ ...worded })).exposure.items, []);
   // the advisory is among the thread's own sources: no feed read is needed for that row
   const n2 = net();
   const own = await checkCoverage({ ics: true, cves: [CVE], sources: ['https://www.cisa.gov/news-events/ics-advisories/icsa-26-321-02'], fetchImpl: n2, ...quick });
@@ -217,6 +223,71 @@ test('the card loop: an ICS thread is drafted with the ICS schema and checked ag
   const [d2] = await store.listCardDrafts();
   assert.equal(Date.parse(d2.draft.coverage.checked_at), NOW + 21 * 3600_000);
   assert.deepEqual(icsLanes(d2.draft.coverage), ['cisa_ics', 'claroty_team82', 'dragos', 'forescout', 'kaspersky_ics']);
+});
+
+/** A brief of P1s under the publish bar, each with a fix to act on: `kinds` in brief order, 'it' or 'ics'. */
+async function briefWorld(kinds) {
+  const w = await loopWorld({ selected: false, threat_actor: null, cves: ['CVE-2026-700300'], source_urls: ['https://a.example.test/0'], raw_iocs: { exposure: { fixed_in: '1.0' } },
+    ...(kinds[0] === 'ics' ? {} : { title: 'Example mail gateway flaw exploited', summary: 'A mail appliance is exploited.', sector_relevance: ['all'] }) });
+  kinds.slice(1).forEach((k, i) => {
+    const n = i + 2;
+    w.store._tables.stories.push({ ...w.hot, id: uuid(n), ordinal: n, cves: [`CVE-2026-70030${n}`], source_urls: [`https://a.example.test/${n}`], raw_iocs: { exposure: { fixed_in: `1.${n}` } },
+      ...(k === 'ics' ? { title: `Example water utility PLCs reached from the internet (${n})`, summary: 'Attackers change setpoints on exposed PLCs at a water utility.', sector_relevance: ['ics'] }
+        : { title: `Example mail gateway flaw exploited (${n})`, summary: 'A mail appliance is exploited.', sector_relevance: ['all'] }) });
+  });
+  const calls = installFakeLLM((user, n, req) => (req?.schemaName === 'card_draft_ics' ? { ...BASE, ics: ICS } : BASE));
+  return { ...w, calls };
+}
+const carded = async (store) => (await store.listCardDrafts({ limit: 20 })).map((r) => Number(r.story_id.slice(0, 8))).sort();
+
+test('day one: the brief\'s first control-system P1 gets a card beyond the first three; one slot, used only when the three hold none', async (t) => {
+  t.after(() => { delete process.env.CARD_ICS_PER_DAY; delete process.env.CARD_P1_DAY_ONE; });
+  // three IT P1s lead the brief; the fourth P1 is the first ICS one, the sixth another
+  const a = await briefWorld(['it', 'it', 'it', 'ics', 'it', 'ics']);
+  const d = await buildDigestData(a.store, a.run);
+  assert.deepEqual([...dayOneIds(d)].sort(), [uuid(1), uuid(2), uuid(3), uuid(4)]); assert.deepEqual([...dayOneIds(d).icsSlot], [uuid(4)]);
+  const c = await hypeSweep(a.store, { run: a.run, fetchImpl: a.fetchImpl, now: NOW, actions: false });
+  assert.equal(c.published, 4, JSON.stringify(c)); assert.equal(c.day_one_capped, 2, 'the fifth P1 and the second ICS one wait for the publish bar');
+  assert.deepEqual(await carded(a.store), [1, 2, 3, 4]);
+  const ics = (await a.store.listCardDrafts({ limit: 20 })).find((r) => r.story_id === uuid(4));
+  // its exposure block asks the industrial ports (the thread speaks of exposed PLCs and names no protocol); an IT card's never does
+  const ex = ics.draft.coverage.exposure;
+  assert.deepEqual(ex.protocols, ['enip', 'modbus', 's7', 'dnp3', 'bacnet']); assert.deepEqual(ex.items.filter((i) => i.kind === 'protocol').map((i) => i.query), ['port:44818', 'port:502', 'port:102', 'port:20000', 'port:47808']);
+  assert.match(draftBody(ics), /<pre style="margin:4px 0">port:44818<\/pre>/);
+  for (const r of (await a.store.listCardDrafts({ limit: 20 })).filter((x) => x.story_id !== uuid(4))) assert.ok(!(r.draft.coverage.exposure.items || []).some((i) => i.kind === 'protocol'), r.title);
+  assert.ok(ics.draft.ics, 'drafted in the ICS shape'); assert.ok(ics.reasons.includes(ICS_SLOT_REASON) && ics.reasons.includes(P1_REASON), ics.reasons.join(' | '));
+  assert.ok((await a.store.listCardDrafts({ limit: 20 })).filter((r) => r.story_id !== uuid(4)).every((r) => !r.reasons.includes(ICS_SLOT_REASON)));
+  // later sweeps hand the slot to nobody else
+  const c2 = await hypeSweep(a.store, { run: a.run, fetchImpl: a.fetchImpl, now: NOW + 3600_000, actions: false });
+  assert.equal(c2.published, 0, JSON.stringify(c2)); assert.deepEqual(await carded(a.store), [1, 2, 3, 4]);
+  // an ICS P1 already among the first three: the reader has an ICS card, no fourth draft
+  const b = await briefWorld(['it', 'ics', 'it', 'ics', 'it']);
+  const cb = await hypeSweep(b.store, { run: b.run, fetchImpl: b.fetchImpl, now: NOW, actions: false });
+  assert.equal(cb.published, 3, JSON.stringify(cb)); assert.deepEqual(await carded(b.store), [1, 2, 3]);
+  // two slots asked for
+  process.env.CARD_ICS_PER_DAY = '2';
+  const b2 = await briefWorld(['it', 'ics', 'it', 'ics', 'it']);
+  await hypeSweep(b2.store, { run: b2.run, fetchImpl: b2.fetchImpl, now: NOW, actions: false });
+  assert.deepEqual(await carded(b2.store), [1, 2, 3, 4]);
+  // the rule off, and day-one cards off altogether
+  process.env.CARD_ICS_PER_DAY = '0';
+  const e = await briefWorld(['it', 'it', 'it', 'ics']);
+  await hypeSweep(e.store, { run: e.run, fetchImpl: e.fetchImpl, now: NOW, actions: false });
+  assert.deepEqual(await carded(e.store), [1, 2, 3]);
+  delete process.env.CARD_ICS_PER_DAY; process.env.CARD_P1_DAY_ONE = '0';
+  const f = await briefWorld(['it', 'it', 'it', 'ics']);
+  await hypeSweep(f.store, { run: f.run, fetchImpl: f.fetchImpl, now: NOW, actions: false });
+  assert.deepEqual(await carded(f.store), []);
+  delete process.env.CARD_P1_DAY_ONE;
+  // an ICS P1 with nothing to act on yet is not drafted (the same rule as any P1), and an older brief is not swept for it
+  const g = await briefWorld(['it', 'it', 'it', 'ics']);
+  Object.assign(g.store._tables.stories.find((x) => x.id === uuid(4)), { cves: [], raw_iocs: { exposure: null } });
+  const cg = await hypeSweep(g.store, { run: g.run, fetchImpl: g.fetchImpl, now: NOW, actions: false });
+  assert.deepEqual(await carded(g.store), [1, 2, 3]); assert.equal(cg.waiting, 1, JSON.stringify(cg));
+  const h = await briefWorld(['it', 'it', 'it', 'ics']);
+  h.run.started_at = '2026-11-18T11:30:00Z';
+  await hypeSweep(h.store, { run: h.run, fetchImpl: h.fetchImpl, now: NOW + 3 * 86_400_000, actions: false });
+  assert.deepEqual(await carded(h.store), [], 'day-one cards are for the brief of the day');
 });
 
 test('the card loop: a card drafted before the ICS shape existed gets the ICS sources at its next re-check; a card that is not ICS never does', async () => {

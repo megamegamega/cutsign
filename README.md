@@ -148,7 +148,8 @@ on; the score measures how a story is developing, and a reader who sees a P1 nee
 not after the corroboration arrives — the banner says it is an early read and the card is revised
 as the story develops; the first `CARD_P1_PER_DAY` (3) P1 threads in brief order get one, since each
 draft is a deep-tier call and a brief carries five to nine P1s, and the others get their card the
-sweep their score crosses the bar), the draft is **published** (`CARD_AUTOPUBLISH`, default on): it becomes
+sweep their score crosses the bar; a brief's first ICS / OT P1 gets one too when the first three
+hold none, `CARD_ICS_PER_DAY`, default 1, at most that many extra drafts a brief, `0` for off), the draft is **published** (`CARD_AUTOPUBLISH`, default on): it becomes
 an AI verdict card at `/cards/<slug>`, with a "Verdict card" chip on its story in the CISO view,
 `verdict_card` in the agent JSON, a place on the Cards tab, and a "published" email. Revisions
 re-issue it in place (same URL, old version superseded) with a Discord line and no email;
@@ -223,7 +224,13 @@ check runs one text search for the product's distinctive words with the `product
 and `cpe` facets, keeps the facet values that share a word with the product (never a neighbour in
 the same banners, such as the web server in front of PHP), counts each candidate, and adds the
 ones that match as `discovered` rows labelled with the facet they came from; the `cpe:` row is told
-when Shodan stores the CPE versioned. The totals are kept as one point a day (90 days) on the
+when Shodan stores the CPE versioned. A control-system card also gets a `protocol` row for each
+industrial protocol its thread names (`port:502` for Modbus, `port:44818` for EtherNet/IP, and so
+on: `ICS_PROTOCOLS` in `lib/exposure.js`), or for five widely exposed ones when it speaks of
+exposed controllers at large and names none; such a campaign often has no CVE, and its question is
+whether one of the reader's own controllers answers from the internet, which the port and the
+reader's scope settle. The count on a protocol row is everyone speaking that protocol, so it is
+listed and trended but is never a card's headline on the Exposure page. The totals are kept as one point a day (90 days) on the
 card's coverage check and rendered as a trend table (first, latest, change) once a query has two
 days of counts; a daily count moving is not posted to Discord, a spelling found or the key failing
 is. Whether the key's plan has the `vuln:` filter is learned from Shodan itself, not from its price

@@ -243,3 +243,13 @@ test('validateExposure: a spelling discovered for two product groups is one row'
   assert.equal(v.items.filter((i) => i.query === 'product:"Cisco Catalyst SD-WAN vdaemon"').length, 1);
   assert.equal(net.asked.filter((q) => q === 'product:"Cisco Catalyst SD-WAN vdaemon"').length, 1, 'counted once');
 });
+
+test('validateExposure: a control-system card\'s protocol queries are counted like any other and join the trend; with no CVE query the vuln filter is not probed', async () => {
+  const ex = exposureQueries({ cves: [], ics: true, icsText: 'Modbus and DNP3 gateways reached from the internet', now });
+  const net = fakeShodan({ totals: { 'port:502': 812000, 'port:20000': 0 } });
+  const v = await validateExposure(ex, { key: KEY, fetchImpl: net, now, ...quick });
+  assert.deepEqual(v.items.map((i) => [i.kind, i.query, i.check, i.total]), [['protocol', 'port:502', 'counted', 812000], ['protocol', 'port:20000', 'empty', 0]]);
+  assert.deepEqual(v.trend.at(-1).totals, { 'port:502': 812000, 'port:20000': 0 });
+  assert.equal(v.shodan.status, 'ok');
+  assert.equal(net.probed, 0, 'no CVE row: no probe call'); assert.equal(net.asked.length, 2);
+});
