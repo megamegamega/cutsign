@@ -461,8 +461,20 @@ it as printed against a stub. A role is a reading of public reporting,
 not a verdict on the reader's network, which is why every block waits on the reader's own usage
 check, and why the feed describes and never acts.
 
+**ICS / OT tab.** `/ics` (`/?view=ics`, JSON with `&format=json`) lists every stored story about
+industrial control systems or operational technology, newest first, each saying why it was tagged.
+It is a tag, not a lane: a lane says what to do, the tag says what kind of environment the story
+touches, and it changes no priority. A story is tagged when extraction marked it (`ics` in
+`sector_relevance`), when it carries a technique from the ATT&CK for ICS matrix, or when its title or
+summary names control-system technology (`lib/ics.js`; a deterministic rule, no model call, so
+stories stored before the tag existed are found too). Tagged stories carry an `ICS / OT` chip on the
+day's CISO cards and in search, and `ics: true` in the agent JSON. The ATT&CK mirror holds both
+matrices, so control-system techniques validate and link like Enterprise ones; extraction is told to
+use ICS IDs only for activity against control systems themselves. The tab shows only what the daily
+brief carried; it is not a feed of every ICS advisory.
+
 **Agent JSON.** `/?view=agent&format=json` (per day), `/?view=iocs&format=json`, `/?q=TERM&format=json`,
-`/?view=cards&format=json`, `/?view=actors&format=json`, `/exposure.json`, `/exposure.tsv`,
+`/?view=cards&format=json`, `/?view=actors&format=json`, `/?view=ics&format=json`, `/exposure.json`, `/exposure.tsv`,
 `/actions.json`, `/actions.tsv` and both with `?by=indicator`. Behaviors, guidance and evidence carry `log_source_keys[]`, a closed
 vocabulary advertised in `vocab`, so a consumer can map telemetry families to its own data.
 
@@ -477,7 +489,7 @@ Every endpoint that mutates state requires a bearer secret. The site is `noindex
 ```bash
 npm test                                   # offline: memory store, fake network, replayed LLM responses
 node scripts/run-local.js --eml fixtures/briefs/2026-10-20-pipeline.eml   # real sources + real API → out/latest.html
-npm run update-attack                      # refresh the ATT&CK mirror when MITRE ships a release
+npm run update-attack                      # refresh the ATT&CK mirror (Enterprise and ICS) when MITRE ships a release
 npm run update-worldmap                    # re-project the Actors map (pinned world-atlas@2.0.2); rarely needed
 CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node -e "import('./lib/pdfrender.js').then(async (m) => process.stdout.write(await m.renderPdf('https://cutsign.vercel.app/cards/<slug>')))" > card.pdf   # a card PDF with desktop Chrome
 ```

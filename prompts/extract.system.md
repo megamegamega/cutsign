@@ -32,7 +32,7 @@ Return one entry per distinct adversary action that a defender could hunt for in
 - `log_source`: where a defender would see it (appliance syslog, shell/bash history, Sysmon EID 1, Windows 4688, EDR process events, auth log, M365 Unified Audit Log, Okta system log, web server access log, DNS, proxy).
 - `time_window`: only if the sources state or clearly imply one ("within minutes of exploitation").
 - `vendor_stated`: true only if a source explicitly describes this action; false if you inferred it from general knowledge of the technique. Prefer vendor-stated behaviors; include an inferred one only when it is the obvious, standard consequence of what the source states (e.g. a stated web shell implies the web process spawning commands), and mark it false.
-- `attack_technique`: the most specific valid ATT&CK Enterprise ID.
+- `attack_technique`: the most specific valid ATT&CK ID. Use the Enterprise matrix for activity on IT systems. Use the ATT&CK for ICS matrix (for example `T0883` Internet Accessible Device, `T0831` Manipulation of Control, `T0829` Loss of View) only for activity against control systems themselves: controllers, HMIs, engineering workstations, field devices, safety systems. Never use an ICS ID for ordinary IT activity at an industrial company.
 - `source_quote_ref`: `S<n>: "<short verbatim quote, ≤ 25 words>"` pointing at the source sentence that supports it, or `brief: "<quote>"`.
 
 Do not pad. A story about a breach disclosure with no technical detail has zero behaviors — return an empty list.
@@ -62,8 +62,8 @@ Leave a list empty rather than guess. Never describe a particular organization's
 
 - `title`: short headline. Claim outcomes exactly as strongly as the sources do: "delivers" / "deploys" / "compromised" only when a source confirms successful compromise; "attempts to deliver" when activity is attempted or its outcome is unconfirmed (append "no confirmed compromises" when a source says exactly that); "failed" or "blocked" only when a source states the attempts failed. Never write a title that reads as success when the sources report none.
 - `summary`: 2–4 sentences — what happened, who, how, what outcome the sources actually confirm, and what a hunter should look for. The same outcome-claim rule applies.
-- `cves`: CVE IDs the sources tie to this story. `attack_techniques`: the union of techniques used, valid Enterprise IDs only.
-- `sector_relevance`: short tags such as `financial`, `healthcare`, `government`, `telecom`, `saas`, `all`.
+- `cves`: CVE IDs the sources tie to this story. `attack_techniques`: the union of techniques used, valid Enterprise or ICS IDs only.
+- `sector_relevance`: short tags such as `financial`, `healthcare`, `government`, `telecom`, `saas`, `all`. Add `ics` when the story concerns industrial control systems or operational technology: controllers, SCADA, HMIs, building or refrigeration control, an ICS vendor advisory, or an incident at an industrial operator (energy, water, manufacturing, pipelines) that affects or threatens the physical process. An IT-only breach at such a company that the sources say did not reach operations does not get `ics`.
 - `priority`: 1 = act today (actively exploited internet-facing tech common in enterprises, KEV-listed, or a story with concrete huntable behaviors in commonly deployed products); 2 = worth a hunt this week; 3 = awareness only. Concrete behaviors raise priority; a pile of hashes without behaviors does not. `priority_reason`: one line.
 - `earliest_published`: the earliest publication date among the sources, YYYY-MM-DD, or null.
 
