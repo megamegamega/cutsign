@@ -470,8 +470,30 @@ summary names control-system technology (`lib/ics.js`; a deterministic rule, no 
 stories stored before the tag existed are found too). Tagged stories carry an `ICS / OT` chip on the
 day's CISO cards and in search, and `ics: true` in the agent JSON. The ATT&CK mirror holds both
 matrices, so control-system techniques validate and link like Enterprise ones; extraction is told to
-use ICS IDs only for activity against control systems themselves. The tab shows only what the daily
-brief carried; it is not a feed of every ICS advisory.
+use ICS IDs only for activity against control systems themselves. The tab shows what the daily
+brief carried plus the CISA ICS advisories described next; it is not a feed of every ICS advisory.
+
+**ICS advisories (CISA).** Each run also reads CISA's public ICS advisory feed (`lib/icsfeed.js`,
+no model call) and adds, after the brief's own items under the section `ICS advisory (CISA)`, the
+advisories published within 7 days that are High or Critical (or report exploitation), that no
+earlier run has read and that the brief does not already link. At most 6 a run: reported exploitation
+first, then advisories CISA files under Energy, then the highest score; what the cap passes over is
+taken by the following runs. From there they are ordinary stories: one light read each, the same
+scoring, the same bar for a deep read and for a card. A feed that cannot be read adds nothing and
+costs the brief nothing (one Discord line says why). `ICS_ADVISORIES=0` switches it off;
+`ICS_ADVISORY_CAP`, `ICS_ADVISORY_MIN_CVSS` and `ICS_ADVISORY_DAYS` tune it.
+
+**ICS card shape.** An AI verdict card whose thread carries the ICS / OT tag is drafted for the CISO
+of an industrial operator (ICS or energy sector): the shared prompt plus `prompts/carddraft.ics.md`,
+and the draft schema plus an `ics` block. Which stories earn a card is unchanged. The card page adds
+*How far along* (a six-step ladder from unauthorised access to physical damage or safety, the later
+steps being ATT&CK for ICS impact techniques, with the step the sources confirm and the furthest they
+say it could reach marked), where the activity sits (business systems, the remote-access boundary,
+the control network, field devices) and *Check today, in this order* (exposure, credentials, remote
+access, manual operation, patch window; a general question is printed where the sources give nothing
+specific). Its coverage table also asks CISA's ICS advisories and four ICS research feeds (Dragos,
+Claroty Team82, Kaspersky ICS CERT, Forescout), and a Nuclei check on such a card says not to run it
+against a live controller. Hand-written cards and every other AI card are unchanged.
 
 **Agent JSON.** `/?view=agent&format=json` (per day), `/?view=iocs&format=json`, `/?q=TERM&format=json`,
 `/?view=cards&format=json`, `/?view=actors&format=json`, `/?view=ics&format=json`, `/exposure.json`, `/exposure.tsv`,
