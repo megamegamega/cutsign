@@ -151,7 +151,9 @@ draft is a deep-tier call and a brief carries five to nine P1s, and the others g
 sweep their score crosses the bar; a brief's first ICS / OT P1 gets one too when the first three
 hold none, `CARD_ICS_PER_DAY`, default 1, at most that many extra drafts a brief, `0` for off; briefs sent
 from 29 November 2026 until that rule shipped get the same slot once, one brief a watch tick, with
-nobody mailed, `ICS_CATCHUP=0` for off), the draft is **published** (`CARD_AUTOPUBLISH`, default on): it becomes
+nobody mailed, `ICS_CATCHUP=0` for off; and a P1 whose flaw CISA added to KEV within the last seven
+days gets its card on any sweep of its run, whatever its score, `CARD_KEV_P1=0` for off, since the
+listing often lands days after the brief, when no day-one slot applies), the draft is **published** (`CARD_AUTOPUBLISH`, default on): it becomes
 an AI verdict card at `/cards/<slug>`, with a "Verdict card" chip on its story in the CISO view,
 `verdict_card` in the agent JSON, a place on the Cards tab, and a "published" email. Revisions
 re-issue it in place (same URL, old version superseded) with a Discord line and no email;

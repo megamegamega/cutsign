@@ -13,7 +13,7 @@ import { supabaseStore } from '../lib/db.js';
 import { runWatchTick, ensureWatches, openMissingWatches } from '../lib/watch.js';
 import { authorized } from '../lib/auth.js';
 import { postDiscord } from '../lib/discord.js';
-import { hypeSweep, coverageOnlySweep, actionsOnlySweep, enrichOnlySweep, icsCatchUp } from '../lib/hype.js';
+import { hypeSweep, coverageOnlySweep, actionsOnlySweep, enrichOnlySweep, icsCatchUp, publishStrandedDrafts } from '../lib/hype.js';
 import { intake } from '../lib/intake.js';
 import { applyUpdate, followVendorAdvisory } from '../lib/update.js';
 import { collectJobs } from '../lib/jobs.js';
@@ -141,6 +141,10 @@ export default async function handler(req, res) {
         catchup = await icsCatchUp(store, recentRuns, { latestId, deadline: started + 270_000, reserveMs: 10_000 });
       } catch (e) { catchup = { error: String(e?.message || e).slice(0, 160) }; }
     }
+    // Preview drafts from before 4 November that were never published (lib/hype.js publishStrandedDrafts):
+    // published once, as written, nobody mailed. One short read a tick until 10 December, then nothing.
+    let stranded = null;
+    try { stranded = await publishStrandedDrafts(store); } catch (e) { stranded = { error: String(e?.message || e).slice(0, 160) }; }
     // Card coverage last (it ran first while the tick was hourly and every watch was always due): the
     // watches and their re-reads get the full tick, and a tick with no watch due — most of the block —
     // leaves coverage a couple of minutes. Cards whose check is stale are taken stalest first; none
@@ -151,7 +155,7 @@ export default async function handler(req, res) {
     mark('coverage');
     mark('end');
     console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich })}`);
-    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, catchup, enrich, seconds: secs });
+    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, catchup, stranded, enrich, seconds: secs });
   } catch (e) {
     // before migration 0002 is applied the tables don't exist — skip quietly instead of alerting on every tick
     if (/watch(es|_events)/.test(String(e?.message)) && /does not exist|could not find|schema cache/i.test(String(e?.message))) {

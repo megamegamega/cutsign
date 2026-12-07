@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryStore } from '../lib/store-memory.js';
-import { hypeScore, threadOf, hypeSweep, coverageOnlySweep, fetchKev, evidenceFingerprint, describeChanges, actionable, cardDevelopments, cardFacts, describeFacts, P1_REASON, DRAFT_RESERVE_MS } from '../lib/hype.js';
+import { hypeScore, threadOf, hypeSweep, coverageOnlySweep, fetchKev, evidenceFingerprint, describeChanges, actionable, cardDevelopments, cardFacts, describeFacts, P1_REASON, DRAFT_RESERVE_MS , KEV_P1_REASON, KEV_P1_DAYS, kevListedLately, publishStrandedDrafts, STRANDED, STRANDED_REASON } from '../lib/hype.js';
 import { scrub, DraftSchema, draftBody, buildDraftInput, huntsWithoutEsql, backfillEsql, lintPublicEsql } from '../lib/carddraft.js';
 import { CARDS, cardIndex, aiCard, publishedRows } from '../lib/cards.js';
 import { RECHECK_MS } from '../lib/coverage.js';
@@ -456,6 +456,85 @@ test('publish: day-one cards go to the brief\'s first CARD_P1_PER_DAY P1s (3); t
   process.env.CARD_P1_PER_DAY = '9';
   const c3 = await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now: now + 7200_000 });
   assert.equal(c3.published, 2, JSON.stringify(c3)); assert.ok(!c3.day_one_capped); assert.equal(w.calls.length, 5);
+});
+
+test('KEV rule: a P1 whose flaw was KEV-listed within the week gets its card whatever its score, past the day-one three and on an older brief; an old listing, a P2 or the switch off does not', async (t) => {
+  t.after(() => { off(); delete process.env.CARD_KEV_P1; });
+  const kev = (five) => routed({ kev: [{ cveID: 'CVE-2026-1', dateAdded: '2026-10-15' }, { cveID: 'CVE-2026-5', dateAdded: five }, { cveID: 'CVE-2021-9', dateAdded: '2021-12-10' }, { cveID: 'CVE-2026-7', dateAdded: '2026-10-15' }] });
+  // the brief: the hot story and four more P1s (day-one cards: 1, 3, 4). Story 5 carries a CVE with a KEV listing,
+  // story 6 one listed in 2021, and a P2 (story 7) one listed yesterday
+  const make = async () => {
+    const w = await published(); moreP1s(w);
+    const row = (n) => w.store._tables.stories.find((x) => x.id === uuid(n));
+    row(5).cves = ['CVE-2026-5']; row(6).cves = ['CVE-2021-9'];
+    w.store._tables.stories.push(story(7, { run_id: w.run.id, priority: 2, selected: false, cves: ['CVE-2026-7'], source_urls: ['https://news.example.test/a'], raw_iocs: { exposure: { fixed_in: '2.4.7' } } }));
+    return w;
+  };
+  const cardedIds = async (w) => (await w.store.listCardDrafts({ limit: 20 })).map((r) => Number(r.story_id.slice(0, 8))).sort();
+  const now = Date.parse('2026-10-16T13:00:00Z');
+  const w = await make();
+  const c = await hypeSweep(w.store, { run: w.run, fetchImpl: kev('2026-10-14'), now });
+  assert.deepEqual(await cardedIds(w), [1, 3, 4, 5], JSON.stringify(c)); assert.equal(c.published, 4); assert.equal(c.day_one_capped, 1, 'story 6: an old listing is not the rule');
+  const five = (await w.store.listCardDrafts({ limit: 20 })).find((r) => r.story_id === uuid(5));
+  assert.equal(five.status, 'promoted'); assert.ok(five.score < 6, `under the nominate bar (${five.score}): the rule alone carried it`);
+  assert.ok(five.reasons.includes(KEV_P1_REASON) && !five.reasons.includes(P1_REASON), five.reasons.join(' | '));
+  assert.ok((await w.store.listCardDrafts({ limit: 20 })).filter((r) => r.story_id !== uuid(5)).every((r) => !r.reasons.includes(KEV_P1_REASON)));
+  // the switch off: the score and the day-one slots alone
+  process.env.CARD_KEV_P1 = '0';
+  const v = await make();
+  await hypeSweep(v.store, { run: v.run, fetchImpl: kev('2026-10-14'), now });
+  assert.deepEqual(await cardedIds(v), [1, 3, 4]);
+  delete process.env.CARD_KEV_P1;
+  // an older brief, swept ten days on, two days after the listing landed: no day-one slot applies, the rule does
+  const o = await make(); o.run.started_at = '2026-10-16T11:30:00Z';
+  const co = await hypeSweep(o.store, { run: o.run, fetchImpl: kev('2026-10-24'), now: Date.parse('2026-10-26T15:00:00Z') });
+  assert.deepEqual(await cardedIds(o), [1, 5], JSON.stringify(co)); // story 1 is over the bar on its score
+  // the same brief swept once the listing is more than a week old: the rule has lapsed, nothing is carded late
+  const l = await make(); l.run.started_at = '2026-10-16T11:30:00Z';
+  await hypeSweep(l.store, { run: l.run, fetchImpl: kev('2026-10-24'), now: Date.parse('2026-11-05T15:00:00Z') });
+  assert.deepEqual(await cardedIds(l), [1]);
+  // the helper: a listing from a day ahead (the catalog's date is a US day) to KEV_P1_DAYS back
+  const th = [{ cves: ['CVE-A', 'CVE-B', 'CVE-C', 'CVE-D'] }];
+  const at = Date.parse('2026-10-20T12:00:00Z');
+  assert.deepEqual(kevListedLately(th, new Map([['CVE-A', '2026-10-20'], ['CVE-B', '2026-10-13'], ['CVE-C', '2026-10-12'], ['CVE-X', '2026-10-20']]), at), ['CVE-A', 'CVE-B']);
+  assert.equal(KEV_P1_DAYS, 7);
+});
+
+test('preview drafts from before 4 November are published once, as written, with nobody mailed; everything else is left alone', async (t) => {
+  t.after(() => { off(); delete process.env.STRANDED_DRAFTS; });
+  process.env.CARD_AUTOPUBLISH = '1';
+  const out = captureOutputs();
+  const store = memoryStore();
+  await store.insertSubscriber({ email: 'subscriber@example.test', token: 'b'.repeat(48), status: 'confirmed', requested_at: '2026-10-16T10:00:00Z' });
+  const mk = (n, over = {}) => store.insertCardDraft({ story_id: uuid(n), thread_ids: [uuid(n)], title: `Example flaw ${n} reported exploited`, score: 7, reasons: ['P1 +2', 'deep read +1'], version: 1, status: 'draft',
+    created_at: '2026-11-03T13:00:00Z', surfaced_at: null, draft: { ...DRAFT }, ...over });
+  const a = await mk(1); const b = await mk(2, { created_at: '2026-10-28T13:00:00Z', title: 'Example flaw 1 reported exploited' }); // the same title: its own slug
+  const later = await mk(3, { created_at: '2026-11-10T13:00:00Z' });                         // written after previews stopped: the loop's
+  const reissue = await mk(4, { reasons: ['re-issue of card hand-card-2026'] });              // a re-issue draft for a hand-written card
+  await mk(5, { status: 'promoted', promoted_slug: 'example-flaw-5-2026', created_at: '2026-11-04T13:00:00Z' });
+  const superseded = await mk(5, { created_at: '2026-11-02T13:00:00Z' });                     // its thread has a published card
+  await mk(6, { status: 'dismissed', created_at: '2026-11-04T13:00:00Z' });
+  const afterDismiss = await mk(6, { created_at: '2026-11-01T13:00:00Z' });                   // its thread was dismissed
+  const now = Date.parse('2026-12-07T15:00:00Z');
+  // autopublish off: nothing; the switch off: nothing
+  process.env.CARD_AUTOPUBLISH = '0'; assert.equal(await publishStrandedDrafts(store, { now }), null); process.env.CARD_AUTOPUBLISH = '1';
+  process.env.STRANDED_DRAFTS = '0'; assert.equal(await publishStrandedDrafts(store, { now }), null); delete process.env.STRANDED_DRAFTS;
+  const r = await publishStrandedDrafts(store, { now });
+  assert.deepEqual(r.published.length, 2);
+  const A = await store.getCardDraft(a.id); const B = await store.getCardDraft(b.id);
+  assert.deepEqual([A.status, B.status], ['promoted', 'promoted']); assert.ok(A.promoted_slug && B.promoted_slug && A.promoted_slug !== B.promoted_slug);
+  assert.deepEqual(r.published.slice().sort(), [A.promoted_slug, B.promoted_slug].sort());
+  assert.equal(A.surfaced_at, '2026-12-07T15:00:00.000Z'); assert.ok(A.reasons.includes(STRANDED_REASON)); assert.deepEqual(A.draft, { ...DRAFT }, 'not rewritten');
+  for (const x of [later, reissue, superseded, afterDismiss]) assert.equal((await store.getCardDraft(x.id)).status, 'draft');
+  assert.deepEqual(out.emails, [], 'nobody mailed');
+  assert.equal(out.discord.length, 1); assert.match(out.discord[0], /^Cutsign ▣ 2 preview drafts from before 4 November published as written \(one time; nobody mailed\):/);
+  assert.ok(out.discord[0].includes(`/cards/${A.promoted_slug}`) && out.discord[0].includes(`/cards/${B.promoted_slug}`));
+  // once: the next tick finds nothing; and past its end date the step does not read at all
+  assert.equal(await publishStrandedDrafts(store, { now: now + 3600_000 }), null); assert.equal(out.discord.length, 1);
+  const c = await mk(7);
+  const dead = { ...store, listCardDrafts: async () => { throw new Error('no read is expected'); } };
+  assert.equal(await publishStrandedDrafts(dead, { now: Date.parse(STRANDED.until) }), null);
+  assert.equal((await store.getCardDraft(c.id)).status, 'draft');
 });
 
 test('publish: a revision re-issues the published card in place (same slug, old version superseded); dismissing unpublishes', async (t) => {
