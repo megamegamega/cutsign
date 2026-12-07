@@ -458,6 +458,41 @@ test('publish: day-one cards go to the brief\'s first CARD_P1_PER_DAY P1s (3); t
   assert.equal(c3.published, 2, JSON.stringify(c3)); assert.ok(!c3.day_one_capped); assert.equal(w.calls.length, 5);
 });
 
+test('a follow-up that continues a carded thread reaches the card whatever its own score: a fact the card lacks revises it, under the card\'s score, with no candidate line', async (t) => {
+  t.after(off);
+  const w = await published();
+  const now = Date.parse('2026-10-16T13:00:00Z');
+  const c1 = await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now });
+  assert.equal(c1.published, 1, JSON.stringify(c1));
+  const [v1] = await w.store.listCardDrafts();
+  // five days on: a P3 quick read continues the story and states a fix version; on its own it scores far under the nominate bar
+  const brief2 = await w.store.insertBrief({ message_id: 'm2', brief_date: '2026-10-21', subject: 'brief', received_at: '2026-10-21T11:00:00Z' });
+  const run2 = await w.store.insertRun({ brief_id: brief2.id, stage: 'sent', started_at: '2026-10-21T11:30:00Z' });
+  const follow = story(8, { run_id: run2.id, priority: 3, selected: false, title: 'Vendor says the fix is out', updates_story_id: w.hot.id, source_urls: ['https://a.example.test/1'], raw_iocs: { exposure: { fixed_in: '9.9.1' } } });
+  const lone = story(9, { run_id: run2.id, priority: 3, selected: false, title: 'A quiet story of its own', source_urls: ['https://a.example.test/9'], raw_iocs: { exposure: { fixed_in: '1.2.3' } } });
+  // and a P3 that continues the brief's uncarded quiet story: a thread, but no card to reach
+  const orphan = story(10, { run_id: run2.id, priority: 3, selected: false, title: 'More on the quiet story', updates_story_id: uuid(2), source_urls: ['https://a.example.test/10'], raw_iocs: { exposure: { fixed_in: '4.5.6' } } });
+  w.store._tables.stories.push(follow, lone, orphan);
+  for (const id of [w.hot.id, uuid(2)]) { const row = w.store._tables.stories.find((x) => x.id === id); row.created_at = new Date(Date.now() - 86_400_000).toISOString(); delete row.raw_iocs?.hype; } // inside the store's trailing window; no verdict recorded for either
+  const lines = w.out.discord.length;
+  const c2 = await hypeSweep(w.store, { run: run2, fetchImpl: w.kevFetch, now: Date.parse('2026-10-21T13:00:00Z') });
+  assert.equal(c2.revised, 1, JSON.stringify(c2)); assert.equal(c2.drafted, 0); assert.equal(c2.errors, 0);
+  const rows = await w.store.listCardDrafts({ storyIds: [w.hot.id], limit: 5 });
+  const v2 = rows.find((r) => r.version === 2);
+  assert.deepEqual([v2.status, v2.promoted_slug, v2.story_id], ['promoted', v1.promoted_slug, uuid(8)]);
+  assert.deepEqual(v2.thread_ids, [w.hot.id, uuid(8)]);
+  assert.deepEqual([v2.score, v2.reasons], [v1.score, v1.reasons], 'the card keeps its own score and reasons');
+  const mine = (await w.store.getStory(uuid(8))).raw_iocs.hype;
+  assert.ok(mine.score < 6, `the follow-up's own verdict is its own (${mine.score})`); assert.equal(mine.draft_id, v2.id);
+  assert.ok(!w.out.discord.slice(lines).some((l) => l.startsWith('Cutsign ▲ card candidate')), 'not a candidate: it feeds a card that exists');
+  assert.ok(w.out.discord.slice(lines).some((l) => l.startsWith('Cutsign ▣ AI verdict card re-issued (v2)')));
+  // a low-scoring story that continues nothing, or continues a thread with no published card, is left alone as before
+  assert.equal((await w.store.listCardDrafts({ storyIds: [uuid(10), uuid(2)], limit: 5 })).length, 0);
+  assert.equal((await w.store.getStory(uuid(10))).raw_iocs.hype, undefined);
+  assert.equal((await w.store.listCardDrafts({ storyIds: [uuid(9)], limit: 5 })).length, 0);
+  assert.equal((await w.store.getStory(uuid(9))).raw_iocs.hype, undefined);
+});
+
 test('KEV rule: a P1 whose flaw was KEV-listed within the week gets its card whatever its score, past the day-one three and on an older brief; an old listing, a P2 or the switch off does not', async (t) => {
   t.after(() => { off(); delete process.env.CARD_KEV_P1; });
   const kev = (five) => routed({ kev: [{ cveID: 'CVE-2026-1', dateAdded: '2026-10-15' }, { cveID: 'CVE-2026-5', dateAdded: five }, { cveID: 'CVE-2021-9', dateAdded: '2021-12-10' }, { cveID: 'CVE-2026-7', dateAdded: '2026-10-15' }] });

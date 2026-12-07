@@ -13,6 +13,7 @@ import { supabaseStore } from '../lib/db.js';
 import { runWatchTick, ensureWatches, openMissingWatches } from '../lib/watch.js';
 import { authorized } from '../lib/auth.js';
 import { postDiscord } from '../lib/discord.js';
+import { relinkUnlinked } from '../lib/pipeline.js';
 import { hypeSweep, coverageOnlySweep, actionsOnlySweep, enrichOnlySweep, icsCatchUp, publishStrandedDrafts } from '../lib/hype.js';
 import { intake } from '../lib/intake.js';
 import { applyUpdate, followVendorAdvisory } from '../lib/update.js';
@@ -108,6 +109,13 @@ export default async function handler(req, res) {
     // The card loop runs for today's brief and for the run of every story that developed this tick: a
     // story from two weeks ago that just landed in KEV or got a new write-up is scored where it lives.
     let hype = {};
+    // a brief linked under older rules gets the current ones once (lib/pipeline.js relinkUnlinked): a story the
+    // new rule ties to an earlier one is linked, and the loop below then runs for its brief
+    let relink = { relinked: 0 };
+    try {
+      const newest = [...recentRuns].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
+      if (newest) relink = await relinkUnlinked(store, newest);
+    } catch (e) { relink = { relinked: 0, error: String(e?.message || e).slice(0, 160) }; }
     // stories that developed in the last day (this tick's events, or an update mail's) keep their run in the
     // loop for a day, so a draft the inbound function could not finish inside its budget is written here
     let recentStoryIds = [];
@@ -115,7 +123,7 @@ export default async function handler(req, res) {
     // and for a run whose hunt proposals just landed (a day-one draft waited for them, lib/hype.js)
     const landedRuns = jobs.runs || [];
     const staleRuns = cardChecks.runs || [];
-    if (counts.events > 0 || recentStoryIds.length || landedRuns.length || staleRuns.length) {
+    if (counts.events > 0 || recentStoryIds.length || landedRuns.length || staleRuns.length || relink.relinked > 0) {
       try {
         const latest = (await store.listRecentSentRuns(3)).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
         const runIds = new Set([...(latest ? [latest.id] : []), ...staleRuns, ...landedRuns]);
@@ -155,7 +163,7 @@ export default async function handler(req, res) {
     mark('coverage');
     mark('end');
     console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich })}`);
-    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, catchup, stranded, enrich, seconds: secs });
+    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, relink, catchup, stranded, enrich, seconds: secs });
   } catch (e) {
     // before migration 0002 is applied the tables don't exist — skip quietly instead of alerting on every tick
     if (/watch(es|_events)/.test(String(e?.message)) && /does not exist|could not find|schema cache/i.test(String(e?.message))) {

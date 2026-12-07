@@ -60,7 +60,7 @@ and the next tick retries from that stage (3 attempts), resuming what was persis
 | received → parsed | MIME → clean text; the brief split into one story per item |
 | parsed → fetched | each story's sources, with timeouts, size caps, redirect limits, robots.txt, a 7-day cache, and a prompt-injection screen that excludes suspicious pages from extraction |
 | fetched → extracted | a **light read** of every story, scored on what it found; the top stories get a **deep read** with more sources. Structured output validated by zod; ATT&CK IDs checked against a local mirror. Titles and summaries claim outcomes only as strongly as the sources confirm |
-| extracted → normalized | IoCs refanged and canonicalized, placeholders and private ranges dropped, upserted on `(type, value)`; stories matched to the trailing 14 days and linked as updates; two items in one brief on one campaign (shared CVE, specific malware, or actor plus an IoC) are linked the later to the earlier and take the group's strongest priority, since the model rated each alone — the views say "continues an earlier item in today's brief", the card thread carries both, and the sweep scores the pair once |
+| extracted → normalized | IoCs refanged and canonicalized, placeholders and private ranges dropped, upserted on `(type, value)`; stories matched to the trailing 14 days and linked as updates; two items in one brief on one campaign (shared CVE, specific malware, actor plus an IoC, or a specific indicator plus a name the two titles share) are linked the later to the earlier and take the group's strongest priority, since the model rated each alone — the views say "continues an earlier item in today's brief", the card thread carries both, and the sweep scores the pair once |
 | normalized → … → sent | email, site, Discord. The `validated` / `queried` stages are seams for the detection-validation companion (see below) |
 
 **Watches.** Each day's deep-read stories become watches (14 days, extended by material changes,
@@ -270,7 +270,8 @@ that finds the configuration.
 **Circling back** (`lib/update.js`). A story that is thin on its day (the brief named it, no source
 text was readable) is the one that develops later, so three things keep it in view. Every quick-read
 story that names a CVE gets a watch, not only the deep-read ones: its CVE is enough for KEV, NVD,
-the feeds and GitHub. A watch that keeps developing lives up to 60 days. And the card loop runs for
+the feeds and GitHub. A watch that keeps developing lives up to 60 days. A later story that continues a carded thread
+reaches that card whatever its own score: a fact the card does not hold revises it. And the card loop runs for
 the run of every story that developed in a tick, not only for today's brief, so a two-week-old story
 that lands in KEV or gets a new write-up is scored and carded where it lives. When the pipeline
 still misses something, the reader supplies it: a mail to the inbound address from the digest's own

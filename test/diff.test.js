@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findUpdatedStory, isNovelBehavior, fingerprint, linkSiblings, actorNames } from '../lib/diff.js';
+import { findUpdatedStory, isNovelBehavior, fingerprint, linkSiblings, actorNames, titleNames, specificIocIds, SHARED_IOC_MAX_SEEN } from '../lib/diff.js';
+import { relinkUnlinked, LINK_RULE } from '../lib/pipeline.js';
 import { memoryStore } from '../lib/store-memory.js';
 import { intake } from '../lib/intake.js';
 import { driveRuns } from '../lib/pipeline.js';
@@ -120,4 +121,65 @@ test('update matching: one actor under different alias lists is the same actor; 
   assert.equal(findUpdatedStory({ threat_actor: 'UNC1 (Abc)' }, new Set(['x']), [prior({ id: 's', threat_actor: 'UNC2 (Abc)', iocs: ['x'] })]), null, 'names under four characters are not names');
   assert.deepEqual([...actorNames('TGR-STA-1128 (Cyber Av3ngers, Storm-0784)')], ['tgrsta1128', 'cyberav3ngers', 'storm0784']);
   assert.deepEqual([...actorNames(null)], []); assert.deepEqual([...actorNames('unknown')], []);
+});
+
+test('titleNames: what a title calls its subject; acronyms, CVE ids, months, places and product-name filler are not names', () => {
+  const names = (t) => [...titleNames(t)];
+  assert.deepEqual(names('Example.Net CloudLink abused to run root commands on routers and KVMs'), ['example.net', 'cloudlink']);
+  assert.deepEqual(names('Example.Net admits its own team opened reverse shells during November breach response'), ['example.net']);
+  assert.deepEqual(names('Attackers abuse Acme Teams to deliver malware'), ['acme'], 'the first word is capitalised for being first');
+  assert.deepEqual(names('Ransomware crews exploit Veeam Backup flaw CVE-2026-1234 in November'), ['veeam']);
+  assert.deepEqual(names('Iran-linked TGR-EX-1128 (Example Av3ngers) targets exposed PLCs at US/UK water utilities'), ['tgr-ex-1128', 'example', 'av3ngers']);
+  assert.deepEqual(names('Researchers say Chinese state hackers breached United States telecoms'), []);
+  assert.deepEqual(names("Flow editor flaw in Widgetry's IoT2050 gateway and Node-RED exploited"), ['widgetry', 'iot2050', 'node-red']);
+  assert.deepEqual(names(''), []); assert.deepEqual(names(null), []);
+});
+
+test('update matching: a shared specific indicator plus a shared name in the titles links a follow-up that has no CVE, actor or family', () => {
+  const first = prior({ id: 'first', title: 'Example.Net CloudLink abused to run root commands on routers and KVMs', iocs: ['ip', 'file', 'common'] });
+  const follow = { title: 'Example.Net admits its own team opened reverse shells during November breach response' };
+  const iocs = [{ id: 'ip', type: 'ipv4', seen_count: 2 }, { id: 'file', type: 'filename', seen_count: 2 }, { id: 'common', type: 'domain', seen_count: SHARED_IOC_MAX_SEEN + 1 }, { id: 'hash', type: 'sha256' }, null];
+  const specific = specificIocIds(iocs);
+  assert.deepEqual([...specific].sort(), ['hash', 'ip'], 'network indicators and hashes seen in few briefs; never a file name or a host half the corpus shares');
+  assert.equal(findUpdatedStory(follow, new Set(['ip']), [first], { specific })?.id, 'first', 'the case that prompted it');
+  assert.equal(findUpdatedStory(follow, new Set(['ip']), [first]), null, 'a caller that does not say which indicators are specific gets the old rules only');
+  assert.equal(findUpdatedStory(follow, new Set(['file']), [first], { specific }), null, 'a shared file name ties nothing');
+  assert.equal(findUpdatedStory(follow, new Set(['common']), [first], { specific }), null, 'nor does shared infrastructure');
+  assert.equal(findUpdatedStory(follow, new Set(['other']), [first], { specific }), null, 'the name alone is not enough');
+  assert.equal(findUpdatedStory({ title: 'Other vendor Widgetry reports reverse shells' }, new Set(['ip']), [first], { specific }), null, 'the indicator alone is not enough');
+  assert.equal(findUpdatedStory({ title: 'Attackers hit routers and KVMs again' }, new Set(['ip']), [first], { specific }), null, 'acronyms and common words are not a shared name');
+  // same-brief siblings take the rule too
+  const row = (id, o) => ({ id, ordinal: 0, priority: 2, cves: [], threat_actor: null, malware_family: null, created_at: '2026-12-07T12:00:00Z', ...o });
+  const sibs = [row('a', { title: first.story.title }), row('b', { ordinal: 1, title: follow.title })];
+  const iocsOf = (id) => new Set(['ip']);
+  assert.equal(linkSiblings(sibs, iocsOf, { specific }).get('b')?.updates_story_id, 'a');
+  assert.equal(linkSiblings(sibs, iocsOf).size, 0);
+});
+
+test('a brief linked under older rules is looked at once more under the current ones: only stories that continue nothing, only earlier stories, existing links untouched', async () => {
+  const store = memoryStore();
+  const t = store._tables;
+  const mk = async (date, counts) => { const brief = await store.insertBrief({ message_id: `m-${date}`, brief_date: date, subject: 'b', received_at: `${date}T11:00:00Z` }); return store.insertRun({ brief_id: brief.id, stage: 'sent', started_at: `${date}T11:30:00Z`, ...(counts ? { counts } : {}) }); };
+  const day = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  const old = await mk(day(10).slice(0, 10)); const today = await mk(day(0).slice(0, 10)); const tomorrow = await mk(day(-1).slice(0, 10));
+  const st = (id, run, at, over = {}) => ({ id, run_id: run.id, ordinal: 1, status: 'extracted', title: 'Story', summary: '', priority: 2, cves: [], threat_actor: null, malware_family: null, raw_iocs: {}, source_urls: [], updates_story_id: null, created_at: at, ...over });
+  t.stories.push(st('first', old, day(10), { title: 'Example.Net CloudLink abused to run root commands on routers' }),
+    st('cve-prior', old, day(10), { ordinal: 2, title: 'Widgetry flaw exploited', cves: ['CVE-2026-700700'] }),
+    st('follow', today, day(0), { title: 'Example.Net admits its own team opened reverse shells' }),
+    st('linked', today, day(0), { ordinal: 2, title: 'Example.Net CloudLink advisory revised', updates_story_id: 'cve-prior' }),
+    st('alone', today, day(0), { ordinal: 3, title: 'Unrelated Acme story' }),
+    st('later', tomorrow, day(-1), { title: 'Example.Net CloudLink abused again' }));
+  t.iocs.push({ id: 'ip', type: 'ipv4', value: '203.0.113.9', value_norm: '203.0.113.9', seen_count: 2 });
+  for (const sid of ['first', 'follow', 'linked', 'later']) t.story_iocs.push({ story_id: sid, ioc_id: 'ip', role: 'c2' });
+  const r = await relinkUnlinked(store, today);
+  assert.deepEqual(r, { relinked: 1, ids: ['follow'] });
+  assert.equal((await store.getStory('follow')).updates_story_id, 'first', 'linked to the earlier story, not to tomorrow\'s');
+  assert.equal((await store.getStory('linked')).updates_story_id, 'cve-prior', 'a link that exists is never changed');
+  assert.equal((await store.getStory('alone')).updates_story_id, null);
+  assert.equal((await store.getRun(today.id)).counts.link_rule, LINK_RULE);
+  // once: marked, the next call reads nothing
+  const dead = { ...store, listStories: async () => { throw new Error('no read is expected'); } };
+  assert.deepEqual(await relinkUnlinked(dead, await store.getRun(today.id)), { relinked: 0, ids: [] });
+  assert.deepEqual(await relinkUnlinked(dead, { id: 'x', counts: { link_rule: LINK_RULE } }), { relinked: 0, ids: [] }, 'a run the pipeline linked under the current rules');
+  assert.deepEqual(await relinkUnlinked(dead, null), { relinked: 0, ids: [] });
 });
