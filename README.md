@@ -603,6 +603,27 @@ addresses.
 `supabase/migrations/` — paste into the Supabase SQL editor, in order (`0009_site_renders.sql` is the newest; the code runs without it and says so once a day). RLS on for every table, no policies; only
 the service-role key (server-side) can touch data.
 
+### What a page reads
+
+Every byte a page reads from the database counts against the plan's monthly transfer, and a page
+prints a small part of what the tables hold, so each read asks for the rows and fields its page uses
+(`test/reads.test.js` pins that the short reads give the same pages as the long ones):
+
+- **The day picker** reads each recent brief's date (`listBriefDates`), and a day page the brief's
+  subject and dates (`getBriefHead`); neither reads the mail itself, which each brief row holds twice.
+- **A day page's history** is the rows its stories' update chains reach, followed a link at a time
+  (`lib/render.js` `priorThreads`: one request per link of the longest chain, usually one or two), not
+  ninety days of stories; novelty is judged against the earlier behaviors' three compared fields, in one
+  joined read (`listPriorBehaviors`). If the database refuses that join the rows are read the long way
+  and the function log says so.
+- **Published cards** are read in short by every view that only links to them; the Exposure tab adds
+  each card's coverage check, the Response tab its actions, Contain list and looked-up facts, the Cards
+  list's JSON both, and none of them the card text (`lib/cards.js` `publishedRows({ parts })`). A
+  card's own page reads its one row; the watch tick's sweeps read the active cards whole.
+- **A request returns at most 1,000 rows and does not say when it stopped there.** A read that can
+  pass that (ninety days of stories, the IoC corpus, the earlier behaviors) goes through `allPages`
+  in `lib/db.js`, in an order no two rows share. A new list read with no small `limit` belongs there too.
+
 ## Companion: bluesign
 
 A blue-team detection-validation tool that consumes Cutsign's agent JSON: constructs synthetic log

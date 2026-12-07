@@ -9,7 +9,7 @@
 import { supabaseStore } from '../lib/db.js';
 import { withSiteLog } from '../lib/sitelog.js';
 import { buildDigestData, renderHtml, exposureBox, defang, dedupeEvents } from '../lib/render.js';
-import { CARDS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor } from '../lib/cards.js';
+import { CARDS, CARD_PARTS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor } from '../lib/cards.js';
 import { LOG_SOURCE_KEYS, logSourceKeys } from '../lib/logsources.js';
 import { briefDays } from '../lib/days.js';
 import { isIcsStory } from '../lib/ics.js';
@@ -29,9 +29,16 @@ import { actionsLookup, actionsReport, actionsTsv, actionsBody, actionsSummary, 
 // AI cards (card_drafts rows with status 'promoted'). Set per request from the same table state,
 // so an interleaved request overwriting it changes nothing.
 let IDX = cardIndex([]);
-// The views that show what a card says (its coverage, its response actions, its text) read the
-// published cards in full. Every other view only links a story to its card and reads them in short.
-const FULL_CARD_VIEWS = new Set(['card', 'cards', 'exposure', 'actions']);
+// What a view reads of every published card (lib/cards.js publishedRows). Most views only link a
+// story to its card and read the cards in short. The ones that show what the cards hold read the
+// parts they print and no more: the Exposure tab each card's coverage check, the Response tab its
+// actions, the Cards list nothing beyond the short read (its JSON carries coverage and the action
+// counts). A search asked from a card's page keeps the full read it had.
+const cardRead = (view, json) => (view === 'card' ? { full: true }
+  : view === 'exposure' ? { parts: ['coverage'] }
+    : view === 'actions' ? { parts: ['actions', 'contain', 'enrich'] }
+      : view === 'cards' && json ? { parts: CARD_PARTS }
+        : { full: false });
 
 // (card) → its stored coverage check. An AI card carries its own; a hand-written card's rides on its
 // manifest story rows (lib/hype.js writes raw_iocs.hype.card_coverage), the newest one wins.
@@ -543,7 +550,7 @@ async function render(req, res) {
     const oneCard = req.query.view === 'card' && !String(req.query.q || '').trim() ? String(req.query.slug || '').toLowerCase() : null;
     try {
       if (oneCard) aiRows = await store.listCardDrafts({ status: 'promoted', slug: oneCard, limit: 1 });
-      else ({ active: aiRows, archived: oldRows } = await publishedRows(store, { full: FULL_CARD_VIEWS.has(String(req.query.view || '')) }));
+      else ({ active: aiRows, archived: oldRows } = await publishedRows(store, cardRead(String(req.query.view || ''), json)));
     } catch { aiRows = []; oldRows = []; }
     IDX = cardIndex([...aiRows, ...oldRows]);
 

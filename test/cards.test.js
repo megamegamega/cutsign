@@ -232,7 +232,9 @@ test('published rows in short: a page that only links stories to cards reads no 
 
 test('the page handler reads the cards in full only in the views that show card content', () => {
   const page = readFileSync(new URL('../api/page.js', import.meta.url), 'utf8');
-  assert.ok(page.includes("const FULL_CARD_VIEWS = new Set(['card', 'cards', 'exposure', 'actions']);"));
+  // each of those views asks for the parts of the cards it prints (test/reads.test.js holds what each part read returns)
+  assert.ok(page.includes("const cardRead = (view, json) => (view === 'card' ? { full: true }"));
+  assert.ok(page.includes("await publishedRows(store, cardRead(String(req.query.view || ''), json))"));
   // every use of the rows or of the card list sits in one of those four branches, which follow each
   // other in the handler; a view added later that shows card content has to join the set
   const at = (x) => { const i = page.indexOf(x); assert.ok(i > 0, x); return i; };
