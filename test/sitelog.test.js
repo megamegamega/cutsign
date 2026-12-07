@@ -48,6 +48,7 @@ test('a row names the page, the format, the referrer and the client only in word
   for (const [ref, want] of [
     [undefined, 'none'], ['', 'none'], ['https://www.linkedin.com/feed/', 'linkedin'], ['https://lnkd.in/abc', 'linkedin'], ['https://www.google.co.uk/', 'google'],
     ['https://t.co/x', 'x'], ['https://news.ycombinator.com/item?id=1', 'hackernews'], ['https://old.reddit.com/r/x', 'reddit'], ['https://cutsign.example.test/cards', 'self'],
+    ['android-app://com.linkedin.android/', 'linkedin'], ['android-app://com.twitter.android', 'x'], ['android-app://com.example.internalapp/', 'other'], ['https://com.linkedin.android/', 'other'],
     ['https://wiki.example.test/page/secret-project', 'other'], ['https://notlinkedin.com/', 'other'], ['https://linkedin.com.example.test/', 'other'], ['not a url', 'other'],
   ]) assert.equal(referrerBucket(ref, host), want, String(ref));
   assert.equal(sourceBucket('LinkedIn'), 'linkedin'); assert.equal(sourceBucket('twitter'), 'x'); assert.equal(sourceBucket(['hn']), 'hackernews');
