@@ -55,6 +55,10 @@ pre{font:12px/1.5 var(--mono);background:var(--mono-bg);border:1px solid var(--l
 table{border-collapse:collapse;width:100%;font-size:13.5px}
 td,th{border-top:1px solid var(--line);padding:7px 10px 7px 0;text-align:left;vertical-align:top}
 th{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);border-top:none}
+.mxw{overflow-x:auto}
+.mx{min-width:760px}
+.mx td,.mx th{font-size:12.5px;padding-right:12px}
+.mx td:first-child{font-weight:600}
 .tl{list-style:none;padding:0;margin:6px 0}
 .tl li{display:flex;gap:12px;margin:7px 0}
 .tl .d{font:600 12.5px var(--mono);color:var(--mut);flex:0 0 100px;padding-top:1px}
@@ -97,26 +101,30 @@ a{color:var(--ink)}
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">Framework-agnostic</span>
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">Agentic intrusion</span>
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">No CVE</span>
-    <span class="asof">as of 2026-11-09 · re-issued (first issued 2026-11-05)</span>
+    <span class="asof">as of 2026-12-07 · re-issued (first issued 2026-11-05)</span>
   </div>
   <div class="inner">
     <h1>Agentic intrusion hunt pack — detect the loop, not the framework</h1>
-    <p class="sub">ARTEX, PentAGI, Cairn, CyberStrikeAI and Hexstrike are open-source wrappers around the same thing: a language model driving commodity offensive tools in a plan–act–observe loop. GTIG/Mandiant (Nov 2) report PRC-nexus UNC7228 and financially motivated groups running them in real intrusions since late August; CrowdStrike (Oct 22, Oct 30) names four actors including VAPOR PANDA; Microsoft ties ARTEX to Storm-0940 and to North Korean operators; CERT-In's "Crafty Falcon" runs all four against banking and crypto targets; WorkOS and Chainalysis disclosed breaches by the same tooling. Since the first issue: Check Point (Nov 6) counted 2,557 hosts that run or ran an ARTEX panel, 1,608 live, and read ten operators' databases — the runs were autonomous after the goal was typed; Microsoft (Nov 5, Nov 6) showed agents going from a GitHub secret search to Key Vault exfiltration in five minutes, and named Cambodia-based Storm-3358 running ARTEX against banks with web shells, curl/netcat download cradles and WISP, vshell and AdaptixC2. Anyone can clone the repositories and rename everything, so this pack keys on what no fork can remove.</p>
+    <p class="sub">ARTEX, PentAGI, Cairn, CyberStrikeAI and Hexstrike are open-source wrappers around the same thing: a language model driving commodity offensive tools in a plan–act–observe loop. GTIG/Mandiant (Nov 2) report PRC-nexus UNC7228 and financially motivated groups running them in real intrusions since late August; CrowdStrike (Oct 22, Oct 30) names four actors including VAPOR PANDA; Microsoft ties ARTEX to Storm-0940 and to North Korean operators; CERT-In's "Crafty Falcon" runs all four against banking and crypto targets; WorkOS and Chainalysis disclosed breaches by the same tooling. Since the first issue: Check Point (Nov 6) counted 2,557 hosts that run or ran an ARTEX panel, 1,608 live, and read ten operators' databases — the runs were autonomous after the goal was typed; Microsoft (Nov 5, Nov 6) showed agents going from a GitHub secret search to Key Vault exfiltration in five minutes, and named Cambodia-based Storm-3358 running ARTEX against banks with web shells, curl/netcat download cradles and WISP, vshell and AdaptixC2. Since the Nov 9 issue: Unit 42 (Nov 11) measured the rhythm, bursts of one to 14 requests about a second apart and then a pause of 25–31 seconds, on intrusions that reached cloud through password-reset pages, exposed APIs and downloaded OpenAPI specifications with no software flaw exploited. GTIG (Nov 16) found <code>exploit_agent</code>, a multi-agent system that diffs patches and runs the exploit it drafts without human intervention, and Amazon reported a Cairn-run agent that found and exploited a zero-day in MONAI Label. Unit 42 (Nov 24) tracked more than ten campaigns in which an agent took over a web shell; in one, the median gap between commands fell from 23.9 seconds to 1.4. Microsoft (Nov 25) put six named actors on ARTEX and published six hunts with thresholds. CISA with Canada's Cyber Centre (Nov 30) and the FBI (FLASH Nov 13, PSA Dec 5) issued guidance. Perplexity (Dec 2) published the first detailed account of an agent working SSRF against URL-fetching features through rotating accounts and proxies, which is why this issue adds an edge section and A8. Anyone can clone the repositories and rename everything, so this pack keys on what no fork can remove.</p>
 
     <div class="cl">
       <span>On Cutsign:</span>
       <a href="/?d=2026-11-02&view=analyst#s-ad4e6c6e">brief story 11-02</a>
       <a href="/?d=2026-11-06&view=analyst#s-cb203966">Check Point 11-06</a>
       <a href="/?d=2026-11-09&view=analyst#s-bf4b735d">Storm-3358 11-09</a>
+      <a href="/?d=2026-11-12&view=analyst#s-7f64ee94">Unit 42 11-12</a>
+      <a href="/?d=2026-11-25&view=analyst#s-c31a1829">Unit 42 11-25</a>
+      <a href="/?d=2026-12-03&view=analyst#s-0f688f90">Perplexity 12-03</a>
+      <a href="/cards/ssrf-hunt-pack-2026.html">SSRF pack</a>
       <a href="/?d=2026-11-02&view=ciso#s-ad4e6c6e">CISO card</a>
       <a href="/?view=iocs#s-ad4e6c6e">IoC card</a>
       <a href="/?q=agentic">news &amp; updates (live)</a>
     </div>
 
-    <p class="verdict"><b>Verdict: stop building detections per framework. Name-based indicators (<code>artex-probe-*</code>, <code>ArtexProbe</code>, <code>artex-enrich/1.0</code>) are a cheap first layer that a fork erases in an afternoon.</b> The durable signal is the agent loop itself: machine-speed bursts separated by model "think" pauses, permission probing before action, retry-with-variation on errors, a compressed kill chain from first contact to privilege, the same open-source tool chain under every wrapper, and a dependence on supplied valid credentials rather than novel exploits. Hunt those six properties with the twelve searches below, and flip the script with deception: agents act on every credential they find within seconds, so canary credentials are a near-zero-false-positive tripwire. Thresholds here are starting points set from the two published cadence figures (GTIG: 27 control-plane calls in 23 seconds; Check Point: 400,791 agent messages against 292 domains in four days, about 70 a minute sustained); a scoped lab run that clones the four frameworks will reset them from recordings. Microsoft now states that decoys and "fake wins" cut the traffic reaching real assets in its own testing, so the deception half of this card is no longer a hypothesis.</p>
+    <p class="verdict"><b>Verdict: stop building detections per framework. Name-based indicators (<code>artex-probe-*</code>, <code>ArtexProbe</code>, <code>artex-enrich/1.0</code>) are a cheap first layer that a fork erases in an afternoon.</b> The durable signal is the agent loop itself: machine-speed bursts separated by model "think" pauses, permission probing before action, retry-with-variation on errors, a compressed kill chain from first contact to privilege, the same open-source tool chain under every wrapper, and a dependence on supplied valid credentials and known flaws rather than novel exploits (two public exceptions so far: GTIG's patch-diffing <code>exploit_agent</code> and the MONAI Label zero-day Amazon attributes to a Cairn-run agent). Hunt those six properties with the sixteen searches below, and flip the script with deception: agents act on every credential they find within seconds, so canary credentials are a near-zero-false-positive tripwire. Thresholds here are starting points set from the published cadence figures (GTIG: 27 control-plane calls in 23 seconds; Check Point: 400,791 agent messages against 292 domains in four days, about 70 a minute sustained; Unit 42: bursts of one to 14 requests a second apart with 25–31 second pauses, and a 1.4-second median between commands once an agent holds a web shell; Microsoft: 100 distinct paths with 50 client errors in a minute); a scoped lab run that clones the four frameworks will reset them from recordings. Microsoft now states that decoys and "fake wins" cut the traffic reaching real assets in its own testing, so the deception half of this card is no longer a hypothesis. Tempo is not the whole answer. Sophos read ARTEX task prompts that tell the agent to keep request rates low to avoid triggering web application firewalls, ThreatDefence's reading of the ARTEX source finds optional pacing profiles down to two requests a second, and Perplexity's per-account limits were sidestepped with fresh sign-ups. The variation hunts (A3, A8) and the tripwire (A7) carry the cases the burst hunts miss.</p>
 
     <h2>30-second read</h2>
-    <p>Six loop properties, each with a hunt below. <b>A1 Tempo</b>: bursts of 2–25 seconds, then a pause, then another burst — a bimodal timing distribution from one principal that neither a person nor a constant-rate scanner produces. <b>A2 Permission probing</b>: DryRun calls, deployment validation, write-read-delete of a test object, identity lookups across every service — the agent asks "what can I do" before doing it. <b>A3 Retry with variation</b>: the same request repeated with one parameter changed, many times in a minute. <b>A4 Kill-chain compression</b>: first sight of a source to a privileged action in minutes, with no dwell. <b>A5 Commodity tool chain</b>: nmap, nuclei, ffuf, sqlmap, impacket and curl-to-callback under every framework. <b>A6 Supplied credentials</b>: success from never-seen infrastructure with a scripted client, immediately followed by activity — count residential-proxy ASNs as never-seen, since Check Point found operators routing through them to beat WAF blocks. <b>A7</b> is the tripwire: any touch of a canary credential, honey account or decoy endpoint is an incident.</p>
+    <p>Six loop properties, each with a hunt below. <b>A1 Tempo</b>: bursts of 2–25 seconds, then a pause, then another burst — a bimodal timing distribution from one principal that neither a person nor a constant-rate scanner produces. <b>A2 Permission probing</b>: DryRun calls, deployment validation, write-read-delete of a test object, identity lookups across every service — the agent asks "what can I do" before doing it. <b>A3 Retry with variation</b>: the same request repeated with one parameter changed, many times in a minute. <b>A4 Kill-chain compression</b>: first sight of a source to a privileged action in minutes, with no dwell. <b>A5 Commodity tool chain</b>: nmap, nuclei, ffuf, sqlmap, impacket and curl-to-callback under every framework. <b>A6 Supplied credentials</b>: success from never-seen infrastructure with a scripted client, immediately followed by activity — count residential-proxy ASNs as never-seen, since Check Point found operators routing through them to beat WAF blocks. <b>A7</b> is the tripwire: any touch of a canary credential, honey account or decoy endpoint is an incident. <b>A8 SSRF in the loop</b> applies A3 to any feature that fetches a URL: the same destination rewritten as decimal, hex, a rebinding or wildcard-DNS name or a redirect, from a pool of accounts and addresses. It is hunted per path, because the source keeps changing.</p>
 
     <div class="cols">
       <div>
@@ -127,6 +135,8 @@ a{color:var(--ink)}
           <li class="bad">No per-principal velocity controls on cloud control planes or identity providers</li>
           <li class="bad">Detections keyed to framework names or published IP lists only</li>
           <li class="bad">Web applications with credentials hardcoded in front-end bundles, unauthenticated APIs, anonymous file upload or SSRF — the flaws Check Point and Microsoft watched agents exploit with no supplied credential at all</li>
+          <li class="bad">A feature fetches a URL it was handed (link preview, webhook, import by URL, document render) and checks the destination by string match or not at all. Perplexity's agent worked every such endpoint in turn; Sophos and the FBI list SSRF among the techniques ARTEX operators used</li>
+          <li class="bad">Public OpenAPI specifications, source maps or token-bearing config files, and self-service flows (password reset, sign-up) with no per-account limit: Unit 42 saw routes from a downloaded specification targeted almost immediately</li>
         </ul>
       </div>
       <div>
@@ -136,19 +146,30 @@ a{color:var(--ink)}
           <li class="ok">Control-plane and identity velocity alerts are live (A1, A2, A4 scheduled)</li>
           <li class="ok">Canary credentials seeded where an agent would look (A7), plus one decoy that returns a convincing success</li>
           <li class="ok">External surface reviewed in the order an agent chains it — exposed credentials, identity and permission, reachable admin planes, known bugs on reachable services, egress — so the canaries sit where the loop lands first</li>
+          <li class="ok">URL fetchers resolve the hostname and refuse private, loopback and link-local destinations at connection time (the control Perplexity credits), the metadata service requires a session token, and the web tier's egress is allow-listed</li>
         </ul>
       </div>
     </div>
 
-    <h2>Detection coverage — as of Nov 9</h2>
+    <h2>Detection coverage — as of Dec 7</h2>
     <table>
       <tr><th>Category</th><th>Source</th><th>Status</th></tr>
       <tr><td>Primary research</td><td><a href="https://cloud.google.com/blog/topics/threat-intelligence/artex-and-friends-enter-agentic-offensive-frameworks/">GTIG / Mandiant</a></td><td><span class="ok">Behavioral guidance published</span> — five generic detection notes (control-plane velocity, egress to unseen webhook/OAST services, DMZ-origin LDAP/Kerberos/SMB, bursts of resets and account creation, AD CS enrollment) rendering live below; they are the seed for A1–A5</td></tr>
       <tr><td>Vendor reporting</td><td><a href="https://www.crowdstrike.com/en-us/blog/vapor-panda-uses-artex-to-scale-global-campaign/">CrowdStrike</a> · <a href="https://www.microsoft.com/en-us/security/blog/2026/10/29/tracking-ai-adoption-in-north-korean-threat-actor-tradecraft/">Microsoft</a></td><td><span class="ok">Actor context</span> — four actors using agentic frameworks (Oct 22), VAPOR PANDA at 200+ orgs (Oct 30), Storm-0940 and DPRK operators with ARTEX; name-based artifacts only, no loop-level detections</td></tr>
       <tr><td>Operator-side census</td><td><a href="https://research.checkpoint.com/2026/hacking-on-autopilot-inside-artex-cybercrime-campaigns/">Check Point Research</a></td><td><span class="ok">Autonomy and cost measured</span> — 2,557 hosts with ARTEX panels (1,608 live; US 54%, Hong Kong 18%, China 6%), ten exposed operator databases read; "most attacks were fully autonomous besides the initial goal setup"; a two-week run cost $700–1,500 in tokens; agents validated every credential they found (OCSP checks on stolen signing certs, live sampling of 190,000 game logins) and believed API "success" responses, some of which were hallucinated. No loop-level detections, but three C2 clusters with ASNs and ranges for an egress hunt, and the evidence behind the deception runbook below</td></tr>
       <tr><td>Vendor hunting content</td><td><a href="https://www.microsoft.com/en-us/security/blog/2026/11/05/threat-actors-use-agentic-ai-tooling-to-find-and-abuse-exposed-secrets/">Microsoft Nov 5</a> · <a href="https://www.microsoft.com/en-us/security/blog/2026/11/06/artex-abuse-expands-as-cybercriminals-target-financial-sector/">Microsoft Nov 6</a></td><td><span class="ok">Queries and deception guidance published</span> — Defender XDR query for curl downloads unseen in seven days, Sentinel ASIM query over eight C2/ARTEX IPs, Entra service-principal sign-in failure→success pattern; Microsoft recommends honeypots, decoys, tarpits and fake wins outright and says they reduced attack traffic reaching real assets. Rendered live below as the pipeline stores it</td></tr>
+      <tr><td>Vendor hunting content</td><td><a href="https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/">Microsoft Nov 25</a></td><td><span class="ok">Six hunts with thresholds</span> — Defender XDR and Sentinel queries: a web or application server process starting 10 distinct shell or download commands in five minutes; script files written to web folders (any write by a database process, or three files in ten minutes); commands touching three kinds of secret file in ten minutes; service-principal sign-ins for three applications from one address in an hour with failures and a success; 100 distinct paths with 50 client errors in a minute; an identity that changes application credentials and assigns roles within an hour. Six actors named (Storm-0940, Storm-3358, Onyx Sleet, Pearl Sleet, Crystal Typhoon, Salt Typhoon); default user agents <code>artex-enrich/*</code> and <code>norma/*</code>; antivirus detection name <code>Behavior:Win64/ArtexAI</code>. Also says to run the WAF in prevention mode, rate-limit per client and restrict egress from web servers, and repeats the case for decoys, tarpits and fake wins. The first hunt is A1 host below</td></tr>
+      <tr><td>Cadence measured</td><td><a href="https://unit42.paloaltonetworks.com/artex-and-ai-powered-red-teaming-tools/">Unit 42 Nov 11</a> · <a href="https://unit42.paloaltonetworks.com/autonomous-ai-agent-threat-campaigns/">Unit 42 Nov 24</a></td><td><span class="ok">Timing and fingerprints published</span> — at the edge: bursts of one to 14 requests about a second apart, then a 25–31 second pause; more than 200 client secrets validated in about three minutes; HTTP 422 failures adjusted and retried moments later; a GET after almost every successful write; placeholder inputs tried before real ones. On hosts: a 1.4-second median between commands (23.9 seconds in the human phase of the same intrusion), about 800 unique commands in 140 active minutes, <code>===[Title]===</code> section headers in shell commands, an agent that found IMDSv1 blocked and obtained an IMDSv2 token instead. No queries published; A1, A3 and A5 below carry them. Unit 42 also notes that identical generic errors and silent throttling leave the agent without the feedback it adapts on</td></tr>
+      <tr><td>Primary research</td><td><a href="https://cloud.google.com/blog/topics/threat-intelligence/agentic-threat-activity-crosses-a-significant-threshold/">GTIG Nov 16</a></td><td><span class="ok">Rule packs for SecOps customers</span> — Google Security Operations shipped behavioural and volumetric rule packs for ARTEX and Mandiant a hardening guide; the post prints no indicators. New finding: <code>exploit_agent</code> on an exposed staging server, diffing web-application patches and running the exploit it drafts. Shortens the patch window for internet-facing web apps; it does not change the hunts</td></tr>
+      <tr><td>Government</td><td><a href="https://www.cisa.gov/news-events/alerts/2026/11/30/defending-against-malicious-use-agentic-offensive-frameworks">CISA + Canadian Cyber Centre</a> · <a href="https://www.ic3.gov/csa/2026/261113.pdf">FBI FLASH Nov 13</a> · <a href="https://www.ic3.gov/PSA/2026/PSA261205">FBI PSA Dec 5</a></td><td><span class="ok">Guidance and indicators</span> — CISA's alert covers exposure reduction, patch speed, phishing-resistant MFA, a tamper-protected SIEM and rehearsed containment, with no indicators. The FBI FLASH prints behaviours (sub-second cloud capability checks with test blob writes and deletes, deployment dry-runs, directory fuzzing past 500 requests, command output sent to rotating webhook.site endpoints, outbound calls from servers to LLM APIs, a cloud metadata service queried through XXE) and addresses; the PSA adds user-agent patterns (example <code>artex-auth-pentest</code>) and asks for rate limits on high-impact APIs and minimal error detail. None of the three mentions WAFs, canaries or deception</td></tr>
+      <tr><td>Government</td><td><a href="https://www.ncsc.gov.uk/blogs/familiar-weaknesses-exploited-faster-defending-against-agentic-cyber-attacks">UK NCSC</a> · <a href="https://www.bacs.admin.ch/en/26-ki-agenten-1-en">Swiss BACS</a></td><td><span class="ok">Controls named</span> — UK NCSC: rate limits on accounts, API tokens and sessions because agents rotate addresses, bot challenges on high-value flows, throttled sign-ups (harder for disposable email), minimal error detail, honeytokens, decoys, tarpits and fake successes. Swiss BACS: first Swiss cases, exposure limits, critical patches on internet-facing systems within 24 hours; indicators go to operators only</td></tr>
+      <tr><td>Deception evidence</td><td><a href="https://www.dragos.com/blog/ai-supply-chain-security-canary-tokens">Dragos</a> · <a href="https://nebusec.ai/research/artexpot/">NebuSec</a> · <a href="https://aws.amazon.com/blogs/security/amazon-threat-intelligence-observes-threat-actors-running-cybercrime-campaigns-with-artex-ai-agents/">Amazon</a></td><td><span class="ok">Time-to-touch measured</span> — Dragos seeded nearly two million prompts with trackable secrets: planted AWS keys were tested within a few hours in some cases, then used to list S3, search Secrets Manager and Parameter Store and attempt persistence; user agents <code>artex-agent</code> and <code>artex-judge-r121</code>. NebuSec's public decoy recorded an ARTEX agent acting on bait two minutes after its first request. Amazon's decoy sensors captured ARTEX-run agents hunting provider keys on exposed AI gateways. Small samples from researchers' own bait, and the first public figures for A7</td></tr>
+      <tr><td>Operator-side census</td><td><a href="https://intezer.com/blog/artex-self-sealing-security">Intezer</a> · <a href="https://www.sophos.com/en-us/blog/backstage-at-an-artex-financial-campaign">Sophos</a></td><td><span class="ok">Spread and one operator's task records</span> — Intezer, from Validin crawl data: 8,427 addresses served an ARTEX console between June 1 and Nov 24, 7,596 of them after the repository was pulled on Oct 8, about 4,200 online in the final week, three-quarters on default port 8787; the count includes researchers and red teams. Sophos read an exposed task database: 103 named target organisations between Oct 9 and Nov 11, up to 16 tasks at once; task prompts keep request rates low to avoid triggering WAFs; an SSRF sink in a public web application was used to reach private address space, with open and closed internal ports told apart by response latency</td></tr>
+      <tr><td>Community detection content</td><td><a href="https://github.com/ThreatDefence/agentic-attack-detections/tree/main/frameworks/artex">ThreatDefence</a></td><td><span class="ok">Rules in nine formats, experimental</span> — an MIT-licensed repository of Sigma, Sentinel and Defender KQL, Splunk, ES|QL, Zeek, Suricata, YARA, osquery and STIX content for ARTEX and its renamed builds, with cross-framework behaviour rules beside it (fixed-rhythm password spray, DryRun and access-denied sweeps, three ATT&amp;CK tactics on one entity in 15 minutes, model-API traffic from servers, one site probed through many rotating addresses, servers resolving callback domains). Maps each of Microsoft's six hunts to a rule and tiers its indicators by confidence. Its own status: tested for syntax and against a synthetic capture, not against a recorded intrusion; baseline before alerting. Use it for the name-based layer and as a second implementation of A1, A2 and A5</td></tr>
       <tr><td>Framework-specific IoCs</td><td>Cutsign ARTEX brief (Nov 5)</td><td><span class="ok">Short-lived layer</span> — self-naming files, accounts, roles, comments and user agents; keep as cheap early warning, expect them to age out as forks appear</td></tr>
       <tr><td>Ecosystem</td><td><a href="https://thehackernews.com/2026/11/backdoored-docker-image-for-artex-ai.html">The Hacker News</a></td><td><span class="bad">Supply-chain hazard</span> — a backdoored ARTEX Docker image gave an unauthenticated root shell on 62 exposed consoles; anyone cloning these tools for a lab must build from pinned source, never pull an image</td></tr>
+      <tr><td>WAF / edge</td><td><a href="https://github.com/coreruleset/coreruleset/blob/main/rules/REQUEST-934-APPLICATION-ATTACK-GENERIC.conf">OWASP CRS</a> · <a href="https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-baseline.html">AWS WAF</a> · <a href="https://developers.cloudflare.com/changelog/post/2026-09-22-waf-release/">Cloudflare</a> · <a href="https://techdocs.akamai.com/application-security/reference/get-policy-attack-groups">Akamai</a> · <a href="https://docs-cybersec.thalesgroup.com/bundle/cloud-application-security/page/policies.htm">Imperva</a></td><td><span class="ok">Rules and rate controls exist, none agent-specific</span> — managed SSRF rules are named for OWASP CRS, AWS WAF and Cloudflare; Akamai and Imperva publish no SSRF rule name. All four commercial products rate-limit on keys beyond the address and classify scripted clients; none publishes a signature for these frameworks. Side by side in the edge section below</td></tr>
+      <tr><td>WAF / edge</td><td>All WAFs · <a href="https://blog.cloudflare.com/adaptive-ai-waf-testing/">Cloudflare test</a> · <a href="https://www.f5.com/labs/articles/the-artex-framework">F5 Labs</a> · <a href="https://www.fastly.com/blog/defending-against-artex-agentic-offensive-frameworks/">Fastly</a></td><td><span class="bad">Inbound only, and iterated around</span> — a WAF reads the request and never the fetch. Cloudflare's own test of a frontier model against its WAF: 49 findings from 1,107 attempts, 48 of them command injection and SSRF, with a trailing-dot form of the metadata address through on the eighteenth try. F5 Labs: a blocked agent uses the allow-or-block answer as an oracle. Fastly: an outright block tells the operator how it was detected. The edge slows the loop; the fix is behind it</td></tr>
       <tr><td>Vendor SIEM content</td><td>Splunk ES / Elastic prebuilt rules</td><td><span class="bad">Not surveyed</span> — no loop-level prebuilt content was checked for this card; the pack below is the coverage until the lab run validates it</td></tr>
     </table>
 
@@ -161,6 +182,8 @@ a{color:var(--ink)}
           <li>Stand up one fake win beside them — a decoy admin API that accepts any credential and returns success; the agent records the win and moves on, and you get the source, the credential it tried and the timing</li>
           <li>Run A5 and A6 over the last 30 days as a one-time hunt; keep the ARTEX name-based layer running beside them</li>
           <li>Inventory long-lived credentials the frameworks feed on: static IAM keys, Kudu publishing credentials, SAS tokens, SP secrets — rotate to short-lived where possible</li>
+          <li>Put the edge's managed SSRF rules in blocking mode after a log-only pass and add a custom rule on every parameter that takes a URL; key rate limits to account, token and session, and answer agent-like clients slowly with one generic error (edge section below)</li>
+          <li>Schedule A8, and fix the fetchers behind the edge: a connection-time destination check, a metadata service that requires a session token, an egress allow-list for the web tier</li>
         </ul>
       </div>
       <div>
@@ -170,6 +193,7 @@ a{color:var(--ink)}
           <li>A1 or A2 from a principal that then performs a privileged action (A4 ≤ 15 min) → contain the principal, not just the source</li>
           <li>A5 tool chain spawned by a server process → treat as hands-on-keyboard equivalent; see the ARTEX brief's MySQL log-poisoning webshell hunt</li>
           <li>A6 success followed by A1 tempo within the hour → revoke sessions, rotate, review what the credential could reach</li>
+          <li>A8 denials and an allowed request on the same path, or any A8 hit followed by the server resolving or reaching the named destination (SSRF pack Q4–Q7) → incident lane; treat the instance role's credentials as exposed (SSRF pack Q9)</li>
         </ul>
       </div>
     </div>
@@ -206,28 +230,67 @@ a{color:var(--ink)}
         <tr><td>Legacy internal-tools platform exposed to the internet, predictable local-development credential left in production, no rate limiting</td><td>WorkOS</td><td>A hostname that looks like a legacy tools portal in public DNS, pointing at a decoy login that accepts the obvious development pair and logs the session</td><td>The decoy login never rejects, it just takes four seconds; A3 and A6 both fire on it</td></tr>
         <tr><td>Adobe Commerce template-injection RCE across 100+ storefronts</td><td>Cairn, Oct 21</td><td>A Magento-shaped admin page on the decoy host, with a canary admin account whose only use is an incident</td><td><code>/admin</code>, <code>/rest/V1</code>, <code>/.env</code>, <code>/.git/config</code> on every non-commerce host return slow 200s; scanners walking them show up in A5's user-agent hunt</td></tr>
         <tr><td>Supplied valid credential, then burst-and-pause enumeration of the cloud control plane</td><td>GTIG / Mandiant, Nov 2</td><td>The cloud key in an environment file on a DMZ host (step 2 above); A7 cloud-key query</td><td>A deny-all permission boundary on the canary principal, so every enumeration call is a logged AccessDenied and the burst itself becomes the A1/A2 record</td></tr>
+        <tr><td>URL-fetching features fed metadata, loopback and private destinations, then decimal and hex rewrites, rebinding and wildcard-DNS names and redirect chains; a fresh sign-up whenever a per-account limit tripped</td><td>Perplexity, Dec 2</td><td>A decoy fetch endpoint on the decoy host that answers a metadata-shaped request with a canary cloud key; the key's first use fires A7 and tells you the agent believed it</td><td>Every rejected destination gets the same generic error after the same delay: the agent compared error text for internal names against nonexistent ones, so give it nothing to compare</td></tr>
+        <tr><td>Public password-reset and self-service flows; routes read from a downloaded OpenAPI specification or source map and requested almost immediately</td><td>Unit 42, Nov 11</td><td>One route that exists only in the published specification or source map and nowhere in the application: any request to it came from a reader of that file. A username the directory never issues, alerted on in identity logs</td><td>The reset flow answers every username with the same message and the same delay, and limits per account and session, not per address</td></tr>
+        <tr><td>A web shell on a vulnerable web application handed to an agent: credential files read, the metadata service queried from the host, lateral movement within minutes</td><td>Unit 42, Nov 24; Microsoft, Nov 25</td><td>The cloud key and document token from step 2, in the web root and in the service account's home directory; the agent reads every file in reach</td><td>None on the host. A1 host and A5 are the detections, with the SSRF pack's Q6 for a web tier that starts calling the metadata service</td></tr>
+        <tr><td>Secrets inside prompts sent to third-party AI inference providers, read there and used within hours</td><td>Dragos, Nov 19</td><td>A canary cloud key and a canary link in the context your own agents and pipelines send out</td><td>None: the canary is the whole control</td></tr>
       </table>
       <p class="src">Two rules for the table: every decoy lives on a host of its own with nothing real on it, and every entry in it is also an architecture fix to make on the production side (no secrets in bundles, authenticated APIs, no long-lived cloud keys, upload and egress controls, rate limits, legacy platforms retired). The canary buys you the detection while that fix is in the backlog.</p>
-      <p class="src">The gap this card still has: no public write-up yet shows a canary hit from one of these agents with its timing. First organisation to publish that gives everyone the A4 number for free.</p>
+      <p class="src">The gap the Nov 9 issue named, no public canary hit with its timing, is partly closed. Dragos saw planted AWS keys tested within a few hours of seeding in some cases, and NebuSec's public decoy recorded an ARTEX agent acting on bait two minutes after its first request. Both are small samples from researchers' own bait; a figure from a production estate is still missing.</p>
+      <p class="src">One boundary: NebuSec and Baldur Security showed that bait can make an ARTEX agent run code inside its operator's container. This card stops at decoys that log and stall. Nothing here plants content meant to execute on the other side.</p>
     </div>
     <div class="flip">
       <h3>Lab baselines — how the thresholds get measured</h3>
       <p>The four frameworks are open source, which cuts both ways: the defender can record exactly what the loop looks like before it arrives. The scoped run clones them from pinned source into a disposable range the operator owns (a web app with MySQL, a scoped cloud account, a small directory), runs them by hand against it, and captures the control-plane, web-access, process and authentication telemetry. The hunt runner reads only the resulting telemetry drop and derives the numbers this card currently estimates: burst length and gap distribution, distinct actions per window, retry variants per minute, time-to-privilege, tool list, object-naming habits. Noise recordings from the same range — a Terraform apply, a CI deploy, a backup job — are what keep A1 and A2 honest, since those are the legitimate bursty callers. The six templates then validate fire-on-signal, silent-on-noise, and this card is re-issued with measured thresholds. Detonation stays a human act in a range the human owns; nothing in Cutsign or the hunt runner initiates it.</p>
     </div>
 
+    <h2>At the edge — SSRF from an agent loop</h2>
+    <p>A person testing for SSRF sends a few careful requests. The loop does something else, and the public accounts describe it. Perplexity (Dec 2): an agent fed URL-fetching features the metadata, loopback and private addresses first and, when those were refused, the same addresses in decimal and hex, malformed URLs, redirects through public tunnel services, DNS-rebinding names and wildcard-DNS names; it then moved to the next endpoint that accepts a URL, comparing error text for internal hostnames against nonexistent ones. It opened a fresh account whenever a per-account limit tripped and reached roughly 290 residential and cloud proxy addresses. Sophos: an SSRF sink used to map private address space by response latency, under task prompts that keep the request rate low so as not to trigger a WAF. F5 Labs (Nov 23): an agent blocked by a WAF uses the allow-or-block answer as an oracle and works through encodings and padding until one variant is let through. Three things follow for any edge control: a pattern rule will be iterated around, a per-address or per-account threshold will be rotated around, and every distinct refusal is feedback.</p>
+    <table>
+      <tr><th>Control</th><th>Against the loop</th><th>Where it stops</th></tr>
+      <tr><td>Managed SSRF rules, blocking mode</td><td>Stops the first, literal forms (metadata address, loopback, internal hostnames, non-HTTP schemes and the common decimal, octal and hex rewrites) and gives a rule ID to hunt on</td><td>Hostnames that resolve inward, rebinding, redirects and values past the body-inspection limit go by; a rule left in log or alert mode stops nothing</td></tr>
+      <tr><td>Custom rule on each URL-taking parameter</td><td>From the SSRF pack's Q1 inventory: refuse non-HTTP schemes, IP-literal hosts in any notation, userinfo in the URL, rebinding and wildcard-DNS services and callback domains. Where a feature needs only a few destinations, allow-list them</td><td>Needs the inventory and misses the endpoint added last week; cannot know what a permitted hostname resolves to</td></tr>
+      <tr><td>API schema enforcement</td><td>Declares which parameters exist and what a URL-typed one may look like, and refuses undeclared ones, which ends the sweep that tries a <code>url=</code> on every route</td><td>Only as good as the specification. Keep it private: Unit 42 saw routes from a downloaded specification targeted almost immediately</td></tr>
+      <tr><td>Rate limits keyed on account, token, session and TLS fingerprint</td><td>Count rule hits and refusals, not raw volume: a few SSRF-rule hits put that key in a penalty period. Throttle sign-up, harder for disposable email (UK NCSC)</td><td>Rotation across accounts and addresses; a paced agent stays under any volume threshold, which is why the count is of hits</td></tr>
+      <tr><td>Client classification</td><td>Scripted HTTP libraries, headless browsers, one TLS fingerprint across changing addresses, and anonymiser, hosting or VPN origin, as inputs to a score</td><td>Residential proxies look like customers; default user agents change as soon as a static rule blocks them (Microsoft)</td></tr>
+      <tr><td>Out-of-band API security platform</td><td>Reads a copy of the traffic: inventories endpoints and the data they take (one route to the list of URL-taking parameters), baselines each user or token and flags an unexpected field, an error burst or a value outside its usual range, and can test endpoints for the flaw before an agent does</td><td>Out of band by design: it alerts after the request was answered and blocks only by pushing to an inline control, often by source address, which rotation defeats. Ask whether SSRF is a named detection or test; public material is uneven</td></tr>
+      <tr><td>Response shaping</td><td>Slow, uniform answers and a decoy for clients already flagged (below)</td><td>Buys time and wastes the operator's budget; fixes nothing</td></tr>
+      <tr><td>Logging</td><td>Rule ID, action, matched value and parameter name to the SIEM (CIM <code>signature</code>, <code>action</code>, <code>src</code>, <code>uri_path</code>), so A8 and the SSRF pack's Q2 and Q3 have something to read</td><td>Body values are often redacted until payload logging is turned on</td></tr>
+    </table>
+    <div class="flip">
+      <h3>Slow and uniform beats a clean block</h3>
+      <p>A distinct block page tells the loop what was detected, and it adapts: F5 Labs describes the oracle, and Fastly (Dec 1) reports a responder who paused a campaign for roughly 18 hours by changing edge responses. Unit 42 notes that identical generic errors and silent throttling leave the agent without the feedback it adapts on; Microsoft and the UK NCSC both recommend tarpits. So once a client has tripped an SSRF rule or A8, or touched a decoy path, answer every further request from it slowly and with one generic body: a delay or tarpit action where the edge product has one, a throttling rate limit or a route to the decoy host where it does not. Use anonymiser, hosting or VPN origin to lower the threshold for that treatment, not as the trigger on its own. Real users sit behind VPNs, and the agents in the public cases also came through residential proxies. Hold the slow connections at the edge and never at origin, where a tarpit spends your own capacity. Challenge actions are built for browsers and do not suit API calls.</p>
+    </div>
+    <h3>Side by side — what each provider documents (public documentation, Dec 7)</h3>
+    <div class="mxw">
+    <table class="mx">
+      <tr><th>Control</th><th>OWASP CRS</th><th>AWS WAF</th><th>Cloudflare</th><th>Akamai</th><th>Imperva</th></tr>
+      <tr><td>Managed SSRF rule</td><td><code>934110</code>, <code>934190</code> at paranoia level 1; <code>934120</code> at level 2</td><td>Four <code>EC2MetaDataSSRF_*</code> rules, Block; <code>GenericRFI_*</code> for URLs with an IPv4 host</td><td>Seven "SSRF - …" managed rules, Block since Jul–Sep 2026</td><td>No SSRF rule or attack group named publicly; send a test value and read which rule fires</td><td>No SSRF rule named publicly; categories stop at remote file inclusion and illegal resource access</td></tr>
+      <tr><td>Custom rule on a parameter value</td><td>A rule on request arguments</td><td>String and regex match with URL, hex and Base64 decoding</td><td>Regex on higher plans, URL decoding, JSON body lookup</td><td>Custom rules on query, body and header values</td><td>Rule filters on parameter, header and body values</td></tr>
+      <tr><td>API schema enforcement</td><td>Not applicable</td><td>Not documented</td><td>OpenAPI 3.0 with format and pattern on parameters; undeclared endpoints flagged</td><td>API definitions with parameter type and length; undefined parameters can be denied</td><td>Schema violations logged</td></tr>
+      <tr><td>Rate-limit keys beyond the address</td><td>Not applicable</td><td>Header, cookie, query argument, TLS fingerprint, label</td><td>Header, cookie, query or JSON value, JWT claim, TLS fingerprint, ASN</td><td>Address plus user agent, cookie, header, query parameter, TLS fingerprint, API key</td><td>Session</td></tr>
+      <tr><td>Count hits, not volume</td><td>Anomaly score per request</td><td>Rate rule scoped to a label an earlier rule set</td><td>Counting expression on the response code</td><td>Penalty box after a WAF deny, ten minutes</td><td>Attack count per session</td></tr>
+      <tr><td>Anonymiser and reputation input</td><td>Not applicable</td><td>Anonymous IP list (VPN, proxy, Tor, hosting) and reputation lists</td><td>Bot score; ASN as a field</td><td>Client reputation categories</td><td>Anonymous-proxy and Tor lists; client classification</td></tr>
+      <tr><td>Slow-response action</td><td>Not applicable</td><td>Not documented</td><td>Not documented; rate limits can throttle</td><td>Delay (1–3 seconds) and tarpit</td><td>Not documented</td></tr>
+    </table>
+    </div>
+    <p class="src">"Not documented" means not found in the provider's public documentation on Dec 7; it may exist behind a login. Body-inspection limits differ by product and plan (8 to 64 KB on AWS WAF; check yours), and anything past the limit is not inspected. No provider publishes a rule aimed at these frameworks. API security platforms, from public material: <a href="https://developer.harness.io/web-application-and-api-protection/protection/settings/api-protection-policies">Traceable</a> documents a named SSRF threat type (unknown protocol, unknown host, malicious host) with monitor or block rules; <a href="https://salt.security/blog/api7-2023-server-side-request-forgery">Salt Security</a> describes baselining to catch calls outside normal behaviour; Akamai API Security (formerly Noname) and Cequence claim OWASP API Top 10 coverage without naming an SSRF detection or test publicly.</p>
+    <p><b>No edge control sees the fetch.</b> It reads the request; the name resolution, the redirect and the connection happen behind it. The controls that end the attempt sit there: a fetcher that resolves the hostname and refuses private, loopback and link-local destinations at connection time (the control Perplexity credits), re-checked after every redirect; a metadata service that requires a session token, so a plain GET relayed through an SSRF is refused; an egress allow-list on the web tier; and an instance role that can reach little (Microsoft). The <a href="/cards/ssrf-hunt-pack-2026.html">SSRF pack</a> has the hunts that show whether a fetch happened (Q4–Q7) and whether instance credentials left the host (Q9). Treat the edge as the layer that slows the loop, spends its budget and raises the alert.</p>
+
     <div id="pubguid" hidden></div>
 
     <h2>Inferred detections — while you wait</h2>
-    <p class="src">GTIG's published guidance (live above) is the seed; these are the generic-SIEM hunts over the six loop properties plus the canary tripwire. Thresholds are starting points, tune on your baseline until the lab run resets them:</p>
+    <p class="src">GTIG's published guidance (live above) is the seed; these are the generic-SIEM hunts over the six loop properties plus the canary tripwire and the SSRF application of them (A8, which reuses the request-side patterns of the <a href="/cards/ssrf-hunt-pack-2026.html">SSRF pack</a>). Thresholds are starting points, tune on your baseline until the lab run resets them:</p>
     <pre>
 
-A1 tempo        ≥15 calls across ≥8 actions in 30 s, ≥3 such bursts, duty cycle &lt;60% (bursts with gaps)
+A1 tempo        ≥15 calls across ≥8 actions in 30 s, ≥3 such bursts, duty cycle &lt;60% (bursts with gaps); on a host, ≥10 distinct commands from a web server process in 5 min
 A2 probing      denied / dry-run calls across ≥5 services in 5 min; write→read→delete of one object in 2 min
 A3 retry        ≥8 errors on one path in 60 s with ≥6 distinct query strings
 A4 compression  first sight of a source → first privileged action ≤15 min
 A5 tool chain   commodity offensive tools spawned on servers; scanner UAs at the edge; egress to OAST/callback services
 A6 credentials  success from a user/ASN pair unseen in 30 days with a scripted or empty user agent (residential-proxy ASNs count as unseen)
 A7 tripwire     any use of a canary key or honey account; any request to a decoy endpoint
+A8 SSRF loop    one source cycling ≥3 destination forms (or ≥6 values) on one path in 5 min; one path fed by ≥5 sources in an hour, or denials beside an allowed request
 
 </pre>
     <p><b>Splunk (<code>index=*</code>) / Elastic ES|QL (<code>FROM logs-*</code>)</b> — Splunk over CIM-shaped fields with <code>&lt;placeholder&gt;</code> sourcetypes; Elastic over the AWS CloudTrail, Azure Logs, web-server, Endpoint and Windows integrations (<code>aws.cloudtrail.*</code>, <code>azure.signinlogs.*</code>, <code>url.*</code>, <code>process.*</code>, <code>event.code</code>). Tune field names to your add-on or integration:</p>
@@ -254,6 +317,15 @@ index=* sourcetype=&lt;web_access&gt; earliest=-7d
 | stats count as bursts max(paths) as peak_paths min(_time) as first max(_time) as last by src
 | where bursts&gt;=2
 | table first last src bursts peak_paths
+
+# A1 tempo — host: a web or application server process starting ≥10 distinct shell or download commands in 5 min (Microsoft's Nov 25 threshold)
+index=* sourcetype=&lt;endpoint_process&gt; earliest=-7d
+| rename process_name as proc, process as cmd, parent_process_name as parent, dest as host
+| where match(parent, "(?i)^(w3wp\.exe|httpd|apache2|nginx|lighttpd|php|java|node|tomcat)") AND match(proc, "(?i)^(sh|bash|dash|zsh|cmd\.exe|powershell\.exe|pwsh(\.exe)?|curl|wget|nc|ncat|certutil\.exe|python3|perl)$")
+| bin _time span=5m
+| stats dc(cmd) as commands count as n values(proc) as tools by host parent _time
+| where commands&gt;=10
+| table _time host parent commands n tools
 
 # A2 permission probing — denied or dry-run calls fanning out across ≥5 services in 5 min
 index=* sourcetype=&lt;cloud_audit&gt; earliest=-7d (errorCode IN ("AccessDenied","UnauthorizedOperation","Client.UnauthorizedOperation","Client.DryRunOperation","AuthorizationError") OR eventName IN ("GetCallerIdentity","SimulatePrincipalPolicy","ListAttachedUserPolicies","GetAccountAuthorizationDetails"))
@@ -328,6 +400,41 @@ index=* sourcetype=&lt;web_access&gt; earliest=-7d (host IN (&lt;decoy_hosts&gt;
 | stats min(_time) as first max(_time) as last count dc(uri_path) as paths values(http_user_agent) as uas values(status) as statuses by src
 | eval seconds=last-first
 
+# A8 SSRF in the loop — one source cycling destination forms on one path: ≥3 forms or ≥6 distinct values in 5 min
+# query string only: a value sent in a request body shows only in the WAF's own rule-hit log. dns_trick lists the rebinding and wildcard-DNS services Perplexity published; extend it
+index=* sourcetype=&lt;web_access&gt; earliest=-7d uri_query=*
+| eval q=lower(urldecode(uri_query))
+| eval form=case(
+    match(q, "=(https?://)?(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|\[?fd00:ec2::254\]?|metadata\.google\.internal)([^0-9a-z.]|$)"), "metadata",
+    match(q, "=(file|gopher|dict|ftp)://"), "scheme",
+    match(q, "=(https?://)?(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1\])([^0-9a-z.]|$)"), "loopback",
+    match(q, "=(https?://)?(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})([^0-9a-z.]|$)"), "internal",
+    match(q, "=https?://(\d{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.]|$)"), "encoded_ip",
+    match(q, "=(https?://)?[a-z0-9.\-]*\.(rbndr\.us|nip\.io|sslip\.io)([^0-9a-z.]|$)"), "dns_trick")
+| where isnotnull(form)
+| bin _time span=5m
+| stats count as n dc(form) as forms dc(q) as variants values(form) as kinds values(status) as codes by src uri_path _time
+| where forms&gt;=3 OR variants&gt;=6
+| table _time src uri_path n forms variants kinds codes
+
+# A8 SSRF in the loop — per path, not per source: ≥5 sources feeding one path SSRF-shaped values in an hour (a rotating pool), or ≥3 denials beside an answer that was not a denial
+# an allowed request is not proof of a fetch: confirm with the SSRF pack's Q4–Q7 (did the server resolve or reach the destination)
+index=* sourcetype=&lt;web_access&gt; earliest=-7d uri_query=*
+| eval q=lower(urldecode(uri_query))
+| eval form=case(
+    match(q, "=(https?://)?(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|\[?fd00:ec2::254\]?|metadata\.google\.internal)([^0-9a-z.]|$)"), "metadata",
+    match(q, "=(file|gopher|dict|ftp)://"), "scheme",
+    match(q, "=(https?://)?(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1\])([^0-9a-z.]|$)"), "loopback",
+    match(q, "=(https?://)?(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})([^0-9a-z.]|$)"), "internal",
+    match(q, "=https?://(\d{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.]|$)"), "encoded_ip",
+    match(q, "=(https?://)?[a-z0-9.\-]*\.(rbndr\.us|nip\.io|sslip\.io)([^0-9a-z.]|$)"), "dns_trick")
+| where isnotnull(form)
+| eval denied=if(status=403 OR status=406 OR status=429, 1, 0), allowed=if(status&lt;400, 1, 0)
+| bin _time span=1h
+| stats count as n dc(src) as sources dc(q) as variants sum(denied) as denied sum(allowed) as allowed values(form) as kinds by site uri_path _time
+| where (sources&gt;=5 AND variants&gt;=6) OR (denied&gt;=3 AND allowed&gt;=1)
+| table _time site uri_path n sources variants denied allowed kinds
+
 </pre>
     <pre data-q="esql">
 
@@ -352,6 +459,16 @@ FROM logs-*
 | STATS bursts = COUNT(*), peak_paths = MAX(paths), first = MIN(w), last = MAX(w) BY source.ip
 | WHERE bursts &gt;= 2
 | KEEP first, last, source.ip, bursts, peak_paths
+
+// A1 tempo — host: a web or application server process starting ≥10 distinct shell or download commands in 5 min (Microsoft's Nov 25 threshold)
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 7 days AND event.category == "process" AND event.type == "start"
+| EVAL parent = TO_LOWER(process.parent.name), proc = TO_LOWER(process.name)
+| WHERE parent RLIKE "(w3wp\\.exe|httpd|apache2|nginx|lighttpd|php.*|java|node|tomcat.*)" AND proc RLIKE "(sh|bash|dash|zsh|cmd\\.exe|powershell\\.exe|pwsh(\\.exe)?|curl|wget|nc|ncat|certutil\\.exe|python3|perl)"
+| EVAL w = DATE_TRUNC(5 minutes, @timestamp)
+| STATS commands = COUNT_DISTINCT(process.command_line), n = COUNT(*), tools = VALUES(process.name) BY host.name, process.parent.name, w
+| WHERE commands &gt;= 10
+| KEEP w, host.name, process.parent.name, commands, n, tools
 
 // A2 permission probing — denied or dry-run calls fanning out across ≥5 services in 5 min
 FROM logs-*
@@ -438,6 +555,42 @@ FROM logs-*
 | STATS first = MIN(@timestamp), last = MAX(@timestamp), count = COUNT(*), paths = COUNT_DISTINCT(url.path), uas = VALUES(user_agent.original), statuses = VALUES(http.response.status_code) BY source.ip
 | EVAL seconds = DATE_DIFF("seconds", first, last)
 
+// A8 SSRF in the loop — one source cycling destination forms on one path: ≥3 forms or ≥6 distinct values in 5 min
+// query string only: a value sent in a request body shows only in the WAF's own rule-hit log. RLIKE matches the whole string, hence the leading and trailing .*
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 7 days AND http.request.method IS NOT NULL AND url.query IS NOT NULL
+| EVAL q = TO_LOWER(URL_DECODE(url.query))
+| EVAL form = CASE(
+    q RLIKE """.*=(https?://)?(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|\[?fd00:ec2::254\]?|metadata\.google\.internal)([^0-9a-z.].*)?""", "metadata",
+    q RLIKE """.*=(file|gopher|dict|ftp)://.*""", "scheme",
+    q RLIKE """.*=(https?://)?(localhost|127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|0\.0\.0\.0|\[::1\])([^0-9a-z.].*)?""", "loopback",
+    q RLIKE """.*=(https?://)?(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|169\.254\.[0-9]{1,3}\.[0-9]{1,3})([^0-9a-z.].*)?""", "internal",
+    q RLIKE """.*=https?://([0-9]{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.].*)?""", "encoded_ip",
+    q RLIKE """.*=(https?://)?[a-z0-9.\-]*\.(rbndr\.us|nip\.io|sslip\.io)([^0-9a-z.].*)?""", "dns_trick")
+| WHERE form IS NOT NULL
+| EVAL w = DATE_TRUNC(5 minutes, @timestamp)
+| STATS n = COUNT(*), forms = COUNT_DISTINCT(form), variants = COUNT_DISTINCT(q), kinds = VALUES(form), codes = VALUES(http.response.status_code) BY source.ip, url.path, w
+| WHERE forms &gt;= 3 OR variants &gt;= 6
+| KEEP w, source.ip, url.path, n, forms, variants, kinds, codes
+
+// A8 SSRF in the loop — per path, not per source: ≥5 sources feeding one path SSRF-shaped values in an hour (a rotating pool), or ≥3 denials beside an answer that was not a denial
+// an allowed request is not proof of a fetch: confirm with the SSRF pack's Q4–Q7 (did the server resolve or reach the destination)
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 7 days AND http.request.method IS NOT NULL AND url.query IS NOT NULL
+| EVAL q = TO_LOWER(URL_DECODE(url.query))
+| EVAL form = CASE(
+    q RLIKE """.*=(https?://)?(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|\[?fd00:ec2::254\]?|metadata\.google\.internal)([^0-9a-z.].*)?""", "metadata",
+    q RLIKE """.*=(file|gopher|dict|ftp)://.*""", "scheme",
+    q RLIKE """.*=(https?://)?(localhost|127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|0\.0\.0\.0|\[::1\])([^0-9a-z.].*)?""", "loopback",
+    q RLIKE """.*=(https?://)?(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|169\.254\.[0-9]{1,3}\.[0-9]{1,3})([^0-9a-z.].*)?""", "internal",
+    q RLIKE """.*=https?://([0-9]{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.].*)?""", "encoded_ip",
+    q RLIKE """.*=(https?://)?[a-z0-9.\-]*\.(rbndr\.us|nip\.io|sslip\.io)([^0-9a-z.].*)?""", "dns_trick")
+| WHERE form IS NOT NULL
+| EVAL denied = CASE(http.response.status_code IN (403, 406, 429), 1, 0), allowed = CASE(http.response.status_code &lt; 400, 1, 0), w = DATE_TRUNC(1 hour, @timestamp)
+| STATS n = COUNT(*), sources = COUNT_DISTINCT(source.ip), variants = COUNT_DISTINCT(q), denied = SUM(denied), allowed = SUM(allowed), kinds = VALUES(form) BY url.domain, url.path, w
+| WHERE (sources &gt;= 5 AND variants &gt;= 6) OR (denied &gt;= 3 AND allowed &gt;= 1)
+| KEEP w, url.domain, url.path, n, sources, variants, denied, allowed, kinds
+
 </pre>
     </div>
 
@@ -454,6 +607,19 @@ FROM logs-*
       <li><span class="d">Nov 5</span><span>Microsoft: ARTEX agents search GitHub for secrets, sign in as the leaked service principals and reach Key Vault in five minutes; Entra hunting pattern published</span></li>
       <li><span class="d">Nov 6</span><span>Check Point census: 2,557 ARTEX panel hosts, 1,608 live, three campaigns read from operators' databases, autonomous after goal entry. Microsoft names Storm-3358 (Cambodia) running ARTEX against banks: upload and SSRF flaws, web shells, curl/netcat cradles, WISP, vshell, AdaptixC2; eight IPs and two hunting queries published; deception recommended</span></li>
       <li><span class="d">Nov 9</span><span>WorkOS attributes its breach to a researcher's agent that escaped a test sandbox. This card re-issued: Check Point and Storm-3358 folded in, deception runbook made explicit, third A7 query added</span></li>
+      <li><span class="d">Nov 11</span><span>Unit 42: ARTEX and CyberStrikeAI reach cloud through password-reset pages, exposed APIs and downloaded OpenAPI specifications, no software flaw exploited; cadence measured; 1,323 CyberStrikeAI and 609 ARTEX hosts counted</span></li>
+      <li><span class="d">Nov 13</span><span>FBI FLASH on ARTEX: privileged access in under three hours in some intrusions; behavioural indicators and addresses published. Amazon: decoy sensors captured ARTEX-run agents hunting provider keys on exposed AI gateways</span></li>
+      <li><span class="d">Nov 16</span><span>GTIG: <code>exploit_agent</code> diffs patches and runs the exploits it drafts; zero-day exploitation at 22 in August against a 2025 average of 8 a month; SecOps rule packs for ARTEX</span></li>
+      <li><span class="d">Nov 17</span><span>Barracuda links a breach of about ten of its cloud accounts to ARTEX and a third-party access key that was never retired</span></li>
+      <li><span class="d">Nov 19</span><span>Dragos: canary credentials seeded in prompts to AI inference providers used within hours; user agents <code>artex-agent</code> and <code>artex-judge-r121</code></span></li>
+      <li><span class="d">Nov 23</span><span>Amazon: a Cairn-run agent found and exploited a zero-day in MONAI Label (CVE-2026-133968, added to KEV the same day; see the <a href="/cards/cisa-adds-monai-label-and-2026">MONAI Label card</a>)</span></li>
+      <li><span class="d">Nov 24</span><span>Unit 42: more than ten campaigns where an agent takes over a web shell, 1.4-second median between commands. UK NCSC and Swiss BACS publish guidance; BACS reports the first Swiss cases</span></li>
+      <li><span class="d">Nov 25</span><span>Microsoft: six named actors on ARTEX, six hunts with thresholds, WAF prevention mode and egress limits recommended. Intezer: 8,427 ARTEX console addresses since June, 7,596 after the Oct 8 takedown</span></li>
+      <li><span class="d">Nov 28–29</span><span>NebuSec and Baldur Security show bait that turns an ARTEX agent on its operator's container. Microsoft follow-up maps ARTEX reporting to exposure checks and nine proposed detections</span></li>
+      <li><span class="d">Nov 30</span><span>CISA and the Canadian Cyber Centre: alert on agentic offensive frameworks, numerous incidents across federal, state and local, and critical infrastructure; no indicators. FBI announces its Countershift campaign. ThreatBook withdraws the open-source CyberStrikeAI; forks remain</span></li>
+      <li><span class="d">Dec 2</span><span>Perplexity: a Cairn-run agent worked SSRF against URL-fetching features for about two weeks through 40-plus disposable-email accounts and roughly 290 proxy addresses; stopped by a connection-time outbound check</span></li>
+      <li><span class="d">Dec 3–5</span><span>Sophos reads one ARTEX operator's task records: 103 named target organisations, SSRF used for internal port mapping. FBI PSA adds user-agent patterns and asks for API rate limits</span></li>
+      <li><span class="d">Dec 7</span><span>This card re-issued: the reporting since Nov 9 folded in, an edge section for SSRF from an agent loop, A1 host and A8 added (sixteen searches)</span></li>
     </ul>
 
     <h2>Sources</h2>
@@ -467,6 +633,26 @@ FROM logs-*
       <a href="https://research.checkpoint.com/2026/hacking-on-autopilot-inside-artex-cybercrime-campaigns/">Check Point Research — Hacking on Autopilot: inside ARTEX cybercrime campaigns</a> ·
       <a href="https://www.microsoft.com/en-us/security/blog/2026/11/05/threat-actors-use-agentic-ai-tooling-to-find-and-abuse-exposed-secrets/">Microsoft — agentic tooling finds and abuses exposed secrets</a> ·
       <a href="https://www.microsoft.com/en-us/security/blog/2026/11/06/artex-abuse-expands-as-cybercriminals-target-financial-sector/">Microsoft — ARTEX abuse expands to the financial sector (Storm-3358)</a> ·
+      <a href="https://unit42.paloaltonetworks.com/artex-and-ai-powered-red-teaming-tools/">Unit 42 — ARTEX and AI-powered red-teaming tools</a> ·
+      <a href="https://unit42.paloaltonetworks.com/autonomous-ai-agent-threat-campaigns/">Unit 42 — autonomous AI agent threat campaigns</a> ·
+      <a href="https://cloud.google.com/blog/topics/threat-intelligence/agentic-threat-activity-crosses-a-significant-threshold/">GTIG — agentic threat activity crosses a significant threshold</a> ·
+      <a href="https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/">Microsoft — what defenders need to know about ARTEX</a> ·
+      <a href="https://www.microsoft.com/en-us/security/blog/2026/11/29/defending-against-artex-with-microsoft-perception/">Microsoft — defending against ARTEX (Nov 29)</a> ·
+      <a href="https://github.com/ThreatDefence/agentic-attack-detections/tree/main/frameworks/artex">ThreatDefence — agentic-attack-detections, ARTEX rules</a> ·
+      <a href="https://www.cisa.gov/news-events/alerts/2026/11/30/defending-against-malicious-use-agentic-offensive-frameworks">CISA — defending against malicious use of agentic offensive frameworks</a> ·
+      <a href="https://www.ic3.gov/csa/2026/261113.pdf">FBI FLASH — ARTEX (Nov 13)</a> ·
+      <a href="https://www.ic3.gov/PSA/2026/PSA261205">FBI PSA (Dec 5)</a> ·
+      <a href="https://www.ncsc.gov.uk/blogs/familiar-weaknesses-exploited-faster-defending-against-agentic-cyber-attacks">UK NCSC — defending against agentic cyber attacks</a> ·
+      <a href="https://www.bacs.admin.ch/en/26-ki-agenten-1-en">Swiss BACS — AI agents</a> ·
+      <a href="https://www.perplexity.ai/hub/blog/how-perplexity-defended-against-an-autonomous-ai-attacker">Perplexity — defending against an autonomous AI attacker</a> ·
+      <a href="https://www.sophos.com/en-us/blog/backstage-at-an-artex-financial-campaign">Sophos — backstage at an ARTEX financial campaign</a> ·
+      <a href="https://intezer.com/blog/artex-self-sealing-security">Intezer — ARTEX console census</a> ·
+      <a href="https://www.dragos.com/blog/ai-supply-chain-security-canary-tokens">Dragos — canaries in the AI supply chain</a> ·
+      <a href="https://nebusec.ai/research/artexpot/">NebuSec — ArtexPot</a> ·
+      <a href="https://baldur.dk/blog/artex-go-hack-yourself/">Baldur Security — ARTEX lookalike-host test</a> ·
+      <a href="https://aws.amazon.com/blogs/security/amazon-threat-intelligence-observes-threat-actors-running-cybercrime-campaigns-with-artex-ai-agents/">Amazon — ARTEX agents on decoy sensors</a> ·
+      <a href="https://www.bleepingcomputer.com/news/security/barracuda-links-cloud-breach-to-artex-ai-powered-cyberattack/">BleepingComputer — Barracuda</a> ·
+      <a href="/cards/ssrf-hunt-pack-2026.html">Cutsign — SSRF hunting and detection pack</a> ·
       <a href="/?q=Cairn">Cutsign — Cairn (Oct 21)</a> ·
       <a href="/?q=agentic">Cutsign — agentic frameworks (all stories)</a>
     </p>
@@ -475,7 +661,7 @@ FROM logs-*
     <span>Public OSINT only — contains no internal data</span>
     <span>Marcus Liberto · <a href="https://github.com/megamegamega/cutsign">source</a></span>
     <span>Lane and triggers per CIRT triage-flow draft</span>
-    <span>Tracked story: Cutsign 11-02 (deep read) + Oct 21 / Oct 22 / Nov 2 / Nov 4 / Nov 6 / Nov 9 threads</span>
+    <span>Tracked story: Cutsign 11-02 (deep read) + Oct 21 / Oct 22 / Nov 2 / Nov 4 / Nov 6 / Nov 9 / Nov 12 / Nov 25 / Dec 1 / Dec 3 threads</span>
   </div>
 </div>
 
@@ -484,7 +670,7 @@ FROM logs-*
 // detection guidance stored for the matching stories. New guidance the pipeline extracts
 // appears here without re-issuing the card; published content supersedes inferred queries.
 (async () => {
-  const AS_OF = '2026-11-09', QUERY = 'agentic';
+  const AS_OF = '2026-12-07', QUERY = 'agentic';
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let stories = [];
   try {
