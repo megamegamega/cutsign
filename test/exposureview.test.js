@@ -270,4 +270,15 @@ test('scan templates: a card\'s public Nuclei templates are listed for the reade
   assert.equal(sec.split('CVE-2026-1000 (KEV)').length, 2, 'the CVE two cards name is one row');
   assert.ok(sec.includes('<a href="https://cutsign.example.test/cards/gizmo-2026.html">Gizmo auth bypass</a><br><a href="https://cutsign.example.test/cards/widget-rce-2026">Widget Server RCE exploited</a>'), 'with both cards');
   assert.ok(!exposureBody(plain, { base: 'https://cutsign.example.test' }).includes('Check your own hosts'), 'no template, no section');
+  // the layout: its own table, not the ranking's (whose second column never wraps: a card's name then took
+  // the width and left the command a column a few letters wide). Fixed widths for the CVE and the template,
+  // the card name wraps in the rest, and each command has a row of its own under the cards and the template.
+  assert.ok(sec.includes('<table class="xp-tpl"><tr><th>CVE</th><th>Card</th><th>Template</th></tr>') && !sec.includes('xp-rank'));
+  assert.equal(sec.split('<tr class="xp-cmd"><td></td><td colspan="2"><code>nuclei -t ').length, 4, 'one command row a CVE');
+  assert.ok(sec.includes('<td><a href="https://github.com/projectdiscovery/nuclei-templates/blob/main/code/cves/2026/CVE-2026-1001.yaml">code/cves/2026/CVE-2026-1001.yaml</a></td></tr><tr class="xp-cmd"><td></td><td colspan="2"><code>nuclei -t code/cves/2026/CVE-2026-1001.yaml -code -l &lt;your-hosts.txt&gt;</code></td></tr>'), 'the command row follows its CVE\'s row');
+  for (const rule of ['.xp-tpl{width:100%;border-collapse:collapse;margin:8px 0 18px;font-size:13px;table-layout:fixed}', '.xp-tpl th:nth-child(1){width:172px}.xp-tpl th:nth-child(3){width:300px}',
+    '.xp-tpl td:nth-child(1){white-space:nowrap}', '.xp-tpl .xp-cmd td{padding:0 8px 9px;border-bottom:1px solid var(--line)}', '.xp-tpl code{display:block;padding:4px 8px;white-space:pre-wrap;overflow-wrap:anywhere}']) assert.ok(EXPOSURE_STYLE.includes(rule), rule);
+  assert.ok(!/\.xp-tpl td:nth-child\(2\)\{[^}]*nowrap/.test(EXPOSURE_STYLE), 'the card name wraps');
+  // a phone: each CVE is a block, the header row and the command row's empty cell are not drawn
+  assert.match(EXPOSURE_STYLE, /@media \(max-width:560px\)\{\.xp-tpl,\.xp-tpl tbody,\.xp-tpl tr,\.xp-tpl td\{display:block\}\.xp-tpl tr:first-child,\.xp-tpl \.xp-cmd td:first-child\{display:none\}/);
 });
