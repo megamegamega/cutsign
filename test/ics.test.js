@@ -44,7 +44,7 @@ test('the stored tag is one word: variants and ICS techniques add `ics`, nothing
   assert.deepEqual(withIcsTag(['robotics', 'logistics'], []), ['robotics', 'logistics'], 'a tag that merely contains "ot" or "ics" is not the tag');
   assert.deepEqual(withIcsTag(undefined, undefined), []);
   const pipeline = read('../lib/pipeline.js');
-  assert.ok(pipeline.includes('sector_relevance: withIcsTag(d.story.sector_relevance, d.story.attack_techniques)'), 'a fresh extraction is stored through withIcsTag');
+  assert.ok(pipeline.includes('sector_relevance: withPqcTag(withIcsTag(d.story.sector_relevance, d.story.attack_techniques))'), 'a fresh extraction is stored through withIcsTag (and the PQC tag\'s twin, test/pqc.test.js)');
 });
 
 // invented stories in the shapes the corpus holds

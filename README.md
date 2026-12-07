@@ -503,6 +503,26 @@ matrices, so control-system techniques validate and link like Enterprise ones; e
 use ICS IDs only for activity against control systems themselves. The tab shows what the daily
 brief carried plus the CISA ICS advisories described next; it is not a feed of every ICS advisory.
 
+**PQC tab.** `/pqc` (`/?view=pqc`, JSON with `&format=json`) tracks the cryptography transition: the
+move to post-quantum cryptography, and the weaknesses, deprecations and dates reported for the
+public-key algorithms in use today. Like the ICS tag it is a tag, not a lane, and it changes no
+priority and gives no card. A story is tagged when extraction marked it (`pqc` in `sector_relevance`)
+or when its title or summary says so in words that mean little else: post-quantum, a NIST
+post-quantum standard by name, harvest now decrypt later, a named curve, an attack on RSA itself, an
+algorithm being distrusted or deprecated, or two weaker hints together (`lib/pqc.js`; deterministic,
+no model call, so earlier stories are found too). A story about malware is tagged only on the first
+of those groups: ransomware that encrypts with RSA is not transition news, a backdoor that adopts
+ML-KEM is. The topic gives a reader nothing to hunt and several things to plan for, so the tab is a
+tracker (`lib/pqcview.js`): first the dates ahead, which are every date later than its brief that a
+tagged story's own summary states (a date two stories state is one row, worded by the newer; dates
+that have passed fold away), then the stories by kind (government statements and guidance, research
+and claims, platform and vendor changes, adversary use, analysis) with the status each one's own
+words state (`theoretical`, `not practical`, `algorithms not named`, `no attacks reported`), because
+this subject is prone to overstatement. Kinds, statuses and dates are read from the title and summary
+by rule; extraction is asked to keep a stated date in the summary, written out in full. Tagged stories
+carry a `PQC` chip on the day's CISO cards and in search, and `pqc: true` in the agent JSON. It shows
+only what the daily brief carried: it is not a register of every standards deadline.
+
 **ICS advisories (CISA).** Each run also reads CISA's public ICS advisory feed (`lib/icsfeed.js`,
 no model call) and adds, after the brief's own items under the section `ICS advisory (CISA)`, the
 advisories published within 7 days that are High or Critical (or report exploitation), that no
@@ -531,7 +551,7 @@ try (what was asked is written on the card as `ics_reshape`; a request that coul
 reported in Discord).
 
 **Agent JSON.** `/?view=agent&format=json` (per day), `/?view=iocs&format=json`, `/?q=TERM&format=json`,
-`/?view=cards&format=json`, `/?view=actors&format=json`, `/?view=ics&format=json`, `/exposure.json`, `/exposure.tsv`,
+`/?view=cards&format=json`, `/?view=actors&format=json`, `/?view=ics&format=json`, `/?view=pqc&format=json`, `/exposure.json`, `/exposure.tsv`,
 `/actions.json`, `/actions.tsv` and both with `?by=indicator`. Behaviors, guidance and evidence carry `log_source_keys[]`, a closed
 vocabulary advertised in `vocab`, so a consumer can map telemetry families to its own data.
 

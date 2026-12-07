@@ -13,6 +13,8 @@ import { CARDS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor } 
 import { LOG_SOURCE_KEYS, logSourceKeys } from '../lib/logsources.js';
 import { briefDays } from '../lib/days.js';
 import { isIcsStory } from '../lib/ics.js';
+import { isPqcStory } from '../lib/pqc.js';
+import { pqcReport, pqcJson, pqcBody } from '../lib/pqcview.js';
 import { icsReport, icsBody, icsJson } from '../lib/icsview.js';
 import { PROPOSAL_SHAPES } from '../lib/schemas.js';
 import { draftBody } from '../lib/carddraft.js';
@@ -60,6 +62,8 @@ const verdictChip = (s, d) => {
 };
 // a story the ICS / OT tag applies to (lib/ics.js) links to the tab that lists them all
 const ICS_CHIP = '<a class="c" href="/?view=ics">ICS / OT</a>';
+// a story the PQC tag applies to (lib/pqc.js) links to the tab that tracks the cryptography transition
+const PQC_CHIP = '<a class="c" href="/?view=pqc">PQC</a>';
 // surfaced AI draft for a story (its thread includes the story or the row it updates)
 const draftOf = (s, d) => (d?.drafts || []).find((x) => (x.thread_ids || []).some((id) => id === s.id || id === s.updates_story_id)) || null;
 const draftChip = (s, d) => { const x = draftOf(s, d); return x ? `<a class="c" href="/?view=draft&id=${esc(x.id)}">AI draft v${esc(String(x.version || 1))}</a>` : ''; };
@@ -280,7 +284,7 @@ function searchBody(q, stories, iocs) {
         + (s.brief_date && (s.selected || (s.priority ?? 3) <= 2) ? `<a class="c" href="/?d=${encodeURIComponent(s.brief_date)}&view=ciso#${a}">CISO card</a>` : '')
         + (s.ioc_count ? `<a class="c" href="/?view=iocs#${a}">IoC card (${s.ioc_count})</a>` : '')
         + verdictChip(s)
-        + (isIcsStory(s) ? ICS_CHIP : '')
+        + (isIcsStory(s) ? ICS_CHIP : '') + (isPqcStory(s) ? PQC_CHIP : '')
         + `${chips([s.selected ? 'deep read' : 'quick read', s.severity, s.threat_actor && `actor: ${s.threat_actor}`, s.malware_family && `malware: ${s.malware_family}`, ...(s.cves || [])])}</div>`,
         `<p style="margin:8px 0 0">${esc(s.summary || '')}</p></div>`);
     }
@@ -346,6 +350,7 @@ GET /?q=TERM&amp;format=json               search every stored brief (stories + 
 GET /?view=cards&amp;format=json          verdict-card manifest (slug, title, lane, cves, story_ids, url)
 GET /?view=actors&amp;format=json         adversaries by attributed country (w=14|30|90|all, cat=state|crime|hacktivist|spyware)
 GET /?view=ics&amp;format=json            stories tagged ICS / OT across every stored brief, with why each was tagged
+GET /?view=pqc&amp;format=json            the cryptography transition: tagged stories by kind, the status each states, and the dates ahead they state
 GET /exposure.json                       every card's internet-scanner queries with Shodan's internet-wide count and trend
 GET /exposure.tsv                        the same, one query per line, tab-separated (shell-friendly; columns on the Exposure tab)
 GET /actions.json                        every card's Contain steps as data: kind, automation class, the checks that come first, block targets (?card=SLUG for one card)
@@ -436,6 +441,7 @@ function agentJson(d, days) {
       summary: s.summary || '',
       priority_reason: s.priority_reason || null,
       ics: isIcsStory(s),
+      pqc: isPqcStory(s),
       exposure: s.raw_iocs?.exposure || null,
       update_of: s.updateOf ? (s.updateOf.brief_date || String(s.updateOf.created_at).slice(0, 10)) : null,
       behaviors: (s.behaviors || []).map((b) => ({
@@ -507,7 +513,7 @@ function cisoBody(d) {
     const p = pri(s);
     parts.push(`<div class="card" id="s-${esc(String(s.id).slice(0, 8))}"><div class="chead"><span class="pri p${p}">P${p}</span><h3>${esc(s.title)}</h3></div>`,
       `<div>${chips([s.severity, s.threat_actor && `actor: ${s.threat_actor}`, s.malware_family && `malware: ${s.malware_family}`, ...s.cves])}${updateChip(s)}`
-      + (s.newIocs?.length || s.repeatIocs?.length ? `<a class="c" href="/?view=iocs#s-${esc(String(s.id).slice(0, 8))}">IoC card</a>` : '') + verdictChip(s, d) + draftChip(s, d) + (isIcsStory(s) ? ICS_CHIP : '') + '</div>',
+      + (s.newIocs?.length || s.repeatIocs?.length ? `<a class="c" href="/?view=iocs#s-${esc(String(s.id).slice(0, 8))}">IoC card</a>` : '') + verdictChip(s, d) + draftChip(s, d) + (isIcsStory(s) ? ICS_CHIP : '') + (isPqcStory(s) ? PQC_CHIP : '') + '</div>',
       `<p style="margin:8px 0">${esc(s.summary)}</p>`,
       exposureBox(s.raw_iocs?.exposure),
       `<p class="s"><b>Why it matters:</b> ${esc(s.priority_reason || '')}</p></div>`);
@@ -574,7 +580,7 @@ async function render(req, res) {
       let row = null;
       try { row = /^[0-9a-f-]{36}$/i.test(id) ? await store.getCardDraft(id) : null; } catch { row = null; }
       if (!row) return res.status(404).send(doc('Cutsign — draft', '', '<div class="w"><p class="s">No such draft.</p></div>', 'Cutsign'));
-      const tabsDraft = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=cards">Cards</a></nav>';
+      const tabsDraft = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>';
       if (row.status === 'promoted' && row.promoted_slug) { res.setHeader('Location', `/cards/${row.promoted_slug}`); return res.status(302).send(''); }
       return res.status(200).send(doc(`Cutsign — draft: ${row.title}`, tabsDraft + searchForm(''),
         `<div class="w">${printBar}${draftBody(row)}</div>`, 'Cutsign · AI-generated draft, unreviewed · public OSINT only'));
@@ -586,7 +592,7 @@ async function render(req, res) {
       const slug = String(req.query.slug || '').toLowerCase();
       const row = aiRows.find((r) => r.promoted_slug === slug) || null;
       if (!row) return res.status(404).send(doc('Cutsign — card', '', '<div class="w"><p class="s">No such card. <a href="/?view=cards">All cards</a></p></div>', 'Cutsign'));
-      const tabsCard = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=cards">Cards</a></nav>';
+      const tabsCard = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>';
       res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=600');
       return res.status(200).send(doc(`Cutsign — ${row.title}`, tabsCard + searchForm(''),
         `<style>${ACTIONS_STYLE}</style><div class="w">${printBar}${row.draft?.archived_on ? `<p class="s" style="border:1px solid var(--line);border-radius:8px;padding:10px 12px"><b>Archived ${esc(row.draft.archived_on)}.</b> Nothing developed for ${ARCHIVE_QUIET_DAYS} days and no watch on the story is open. The card stands as last issued: its exposure and coverage figures are no longer refreshed, and it has left the Exposure and Response feeds. A new development re-issues it.</p>` : ''}${draftBody(row, { published: true })}${subscribeForm()}</div>`, 'Cutsign · AI-generated verdict card, auto-published · public OSINT only'));
@@ -624,7 +630,7 @@ async function render(req, res) {
           candidates: candidates.map((x) => ({ id: x.id, title: x.title, version: x.version || 1, score: x.score, reasons: x.reasons, created_at: x.created_at, surfaced_at: x.surfaced_at || null, url: `/?view=draft&id=${x.id}` })),
         }, null, 1));
       }
-      const tabsCards = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><span>Cards</span></nav>';
+      const tabsCards = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><span>Cards</span></nav>';
       const candHtml = candidates.length ? `<h3 style="border:none">AI drafts below the publish bar (${candidates.length})</h3>`
         + candidates.map((x) => `<div class="card"><div class="chead"><h3><a href="/?view=draft&id=${esc(x.id)}">${esc(x.title)}</a></h3></div>`
           + `<div>${x.surfaced_at ? '<span class="c" style="color:var(--bad)">ready to publish</span>' : ''}<span class="c">AI draft v${esc(String(x.version || 1))}</span><span class="c">score ${esc(String(x.score))}</span><span class="c">${esc(String(x.created_at).slice(0, 10))}</span>${(x.reasons || []).map((r) => `<span class="c">${esc(r)}</span>`).join('')}</div>`
@@ -677,7 +683,7 @@ async function render(req, res) {
         res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8');
         return res.status(200).send(exposureTsv(report));
       }
-      const tabsExposure = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><span>Exposure</span><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=cards">Cards</a></nav>';
+      const tabsExposure = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><span>Exposure</span><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>';
       return res.status(200).send(doc('Cutsign — exposure', tabsExposure + searchForm(''),
         `<style>${EXPOSURE_STYLE}</style>${exposureBody(report, { base })}`,
         'Cutsign · public OSINT only · internet-wide counts of the software in the news; your scope stays with you'));
@@ -711,7 +717,7 @@ async function render(req, res) {
         res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8');
         return res.status(200).send(list ? indicatorsTsv(list) : actionsTsv(report));
       }
-      const tabsActions = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><span>Response</span><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=cards">Cards</a></nav>';
+      const tabsActions = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><span>Response</span><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>';
       return res.status(200).send(doc('Cutsign — response', tabsActions + searchForm(''),
         `<style>${ACTIONS_STYLE}</style>${actionsBody(report, { base })}`,
         'Cutsign · public OSINT only · what each card\'s Contain step is, as data; the checks and the decision stay with you'));
@@ -731,10 +737,25 @@ async function render(req, res) {
           note: 'Public OSINT only. Attribution is what the public sources state, read from each story\'s actor field, title and summary; not Cutsign\'s assessment. A story is one update chain.',
           ...report }, null, 1));
       }
-      const tabsActors = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><span>Actors</span><a href="/?view=ics">ICS</a><a href="/?view=cards">Cards</a></nav>';
+      const tabsActors = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><span>Actors</span><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>';
       return res.status(200).send(doc('Cutsign — adversaries by country', tabsActors + searchForm(''),
         `<style>${ACTORS_STYLE}</style><div class="w">${actorsBody(report, { w, cat, m })}</div>`,
         'Cutsign · public OSINT digest · adversaries by the country the sources attribute them to'));
+    }
+
+    // PQC: every stored story the cryptography-transition tag applies to (lib/pqc.js decides,
+    // lib/pqcview.js draws): the dates ahead the stories state, then the stories by kind. A filter
+    // like the ICS tab: no priority, lane or card of its own.
+    if (req.query.view === 'pqc') {
+      const report = pqcReport(await store.listPqcStories());
+      if (json) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.status(200).send(JSON.stringify(pqcJson(report), null, 1));
+      }
+      const tabsPqc = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><span>PQC</span><a href="/?view=cards">Cards</a></nav>';
+      return res.status(200).send(doc('Cutsign — PQC', tabsPqc + searchForm(''),
+        `<div class="w">${pqcBody(report, { chipsFor: (s) => verdictChip(s) })}</div>`,
+        'Cutsign · public OSINT digest · stories tagged PQC across all stored briefs'));
     }
 
     // ICS / OT: every stored story the tag applies to (lib/ics.js decides, lib/icsview.js draws),
@@ -745,7 +766,7 @@ async function render(req, res) {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         return res.status(200).send(JSON.stringify(icsJson(report), null, 1));
       }
-      const tabsIcs = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><span>ICS</span><a href="/?view=cards">Cards</a></nav>';
+      const tabsIcs = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><span>ICS</span><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>';
       return res.status(200).send(doc('Cutsign — ICS / OT', tabsIcs + searchForm(''),
         `<div class="w">${icsBody(report, { chipsFor: (s) => verdictChip(s) })}</div>`,
         'Cutsign · public OSINT digest · stories tagged ICS / OT across all stored briefs'));
@@ -845,7 +866,7 @@ async function render(req, res) {
       }
       const total = corpus.length + watchIocs.reduce((n, e) => n + e.new_iocs.length, 0);
       const heroIocs = `<div class="hero"><h1>IoC corpus</h1><p class="sub">${total} indicators · ${sorted.length} stories · cumulative across all briefs and watch events</p></div>`;
-      const tabsIocs = `<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><span>IoCs</span><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=cards">Cards</a></nav>`;
+      const tabsIocs = `<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><span>IoCs</span><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>`;
       return res.status(200).send(doc('Cutsign — IoC corpus', tabsIocs + searchForm(''),
         `${heroIocs}<div class="w">${parts.join('\n')}</div>`,
         'Cutsign · public OSINT digest · cumulative IoC corpus'));
@@ -893,7 +914,7 @@ async function render(req, res) {
     const tabLink = (v, label) => view === v
       ? `<span>${label}</span>`
       : `<a href="/?d=${encodeURIComponent(pick.date)}&view=${v}">${label}</a>`;
-    const tabs = `<nav class="tabs">${tabLink('analyst', 'Analyst')}${tabLink('ciso', 'CISO')}${tabLink('agent', 'Agent')}<a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=cards">Cards</a></nav>`;
+    const tabs = `<nav class="tabs">${tabLink('analyst', 'Analyst')}${tabLink('ciso', 'CISO')}${tabLink('agent', 'Agent')}<a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>`;
     const nav = days.slice(0, 14).map((x) => x.date === pick.date
       ? `<span>${esc(x.date.slice(5))}</span>` : `<a href="${q(x.date)}">${esc(x.date.slice(5))}</a>`).join('')
       + (pick.older ? `<span title="an earlier brief, outside the 14-day picker">${esc(pick.date)}</span>` : '');
