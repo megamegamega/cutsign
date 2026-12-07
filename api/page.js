@@ -7,6 +7,7 @@
 // so the page is public; noindex like every other endpoint.
 
 import { supabaseStore } from '../lib/db.js';
+import { withSiteLog } from '../lib/sitelog.js';
 import { buildDigestData, renderHtml, exposureBox, defang, dedupeEvents } from '../lib/render.js';
 import { CARDS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor } from '../lib/cards.js';
 import { LOG_SOURCE_KEYS, logSourceKeys } from '../lib/logsources.js';
@@ -230,8 +231,11 @@ const TZ_SCRIPT = String.raw`<script>
 }catch(e){}})();
 </script>`;
 
+// Vercel Web Analytics (cookie-less page-view counts; the only count of views the edge cache answers). The
+// script is served by the platform once Analytics is switched on for the project; until then it is a 404.
+export const ANALYTICS_TAG = '<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script><script defer src="/_vercel/insights/script.js"></script>';
 const doc = (title, headerNav, inner, foot) => `<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style>${ANALYTICS_TAG}</head>
 <body><header class="top"><div class="in"><span class="brand">CUT<b>SIGN</b><span class="tag">cutting for sign — daily OSINT threat read</span></span><nav class="nav">${headerNav}</nav></div></header>
 <main>${inner}</main><footer>${foot}<br>Built by Marcus Liberto · Apache-2.0 · <a href="https://github.com/megamegamega/cutsign">source</a></footer>${TZ_SCRIPT}<script src="/cards/qswitch.js" defer></script></body></html>`;
 
@@ -518,7 +522,7 @@ function cisoBody(d) {
   return parts.join('\n');
 }
 
-export default async function handler(req, res) {
+async function render(req, res) {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
@@ -932,3 +936,7 @@ export default async function handler(req, res) {
     return res.status(500).send(doc('Cutsign', '', `<p class="bad">Error rendering page: ${esc(e.message)}</p>`, 'Cutsign'));
   }
 }
+
+// Every request goes through the site-load wrapper (lib/sitelog.js): a link carrying tracking parameters
+// is redirected to the page without them, and each page built is written as one row for the daily summary.
+export default withSiteLog(render, { store: supabaseStore });

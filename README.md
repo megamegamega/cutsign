@@ -535,6 +535,28 @@ reported in Discord).
 `/actions.json`, `/actions.tsv` and both with `?by=indicator`. Behaviors, guidance and evidence carry `log_source_keys[]`, a closed
 vocabulary advertised in `vocab`, so a consumer can map telemetry families to its own data.
 
+## Site load
+
+Every public page is cached at the edge for a few minutes, so a busy hour costs a handful of page
+builds, not one per visitor. What can still cost is variety: each distinct address is its own cache
+entry, and a link shared on a social site arrives carrying tracking parameters (`utm_source`, `trk`,
+`fbclid` and their kind). Those requests are answered with a redirect to the page without them, at its
+short address, so every visitor from one post shares one cached page.
+
+Each time the site's code does run (a page built, or one of those redirects), `lib/sitelog.js` writes
+one row to `site_renders` (migration `0009`): the kind of page, the format, the status, the time taken,
+the size, the two-letter country the platform resolved, the referrer as one of a dozen named buckets
+and whether the client looked like a person or a program. No IP address, no user agent, no URL, no
+search term, and never a referrer's address (it could be a private hostname): the table's own checks
+hold each column to its list. A link shared as `?utm_source=linkedin` is counted as LinkedIn even when
+the app sends no referrer. The write can add up to 300 ms to a page that is being built and can never
+fail one. Once a day the self-check posts yesterday in one Discord message — pages built, for people
+and for programs, arrivals by tagged link, the pages, sources and countries, the busiest hour, the
+slowest page and the six days before — and deletes rows older than 90 days. `SITE_METRICS=0` turns
+the rows and the message off; the redirect stays. Views the cache answers never reach the code, so
+the pages also carry the platform's cookie-less page-view script (Vercel Web Analytics, switched on in
+the project's dashboard; until then the script is a 404 and nothing is collected).
+
 ## Cost and safety rails
 
 A monthly spend cap (`MAX_MONTHLY_USD`) stops emailing when exceeded and says so; `PAUSED=1` halts
@@ -557,7 +579,7 @@ addresses.
 
 ## Database
 
-`supabase/migrations/` — paste into the Supabase SQL editor. RLS on for every table, no policies; only
+`supabase/migrations/` — paste into the Supabase SQL editor, in order (`0009_site_renders.sql` is the newest; the code runs without it and says so once a day). RLS on for every table, no policies; only
 the service-role key (server-side) can touch data.
 
 ## Companion: bluesign

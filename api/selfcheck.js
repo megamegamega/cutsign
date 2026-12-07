@@ -11,6 +11,7 @@ import { postDiscord } from '../lib/discord.js';
 import { CARDS, archiveCandidates, PUBLISHED_MAX, ARCHIVE_QUIET_DAYS } from '../lib/cards.js';
 import { DIGEST_ROW, MIGRATION } from '../lib/cardchecks.js';
 import { supabaseStore } from '../lib/db.js';
+import { siteLoadDigest } from '../lib/sitelog.js';
 
 const BASE = process.env.SELFCHECK_BASE || 'https://cutsign.vercel.app';
 
@@ -122,5 +123,8 @@ export default async function handler(req, res) {
       if (published >= PUBLISHED_MAX * 0.75) await postDiscord(`Cutsign ▣ ${published} active AI cards; the site carries the newest ${PUBLISHED_MAX}. Quiet cards archive themselves after ${ARCHIVE_QUIET_DAYS} days, so this many at once means more cards a month than the limit was set for: raise PUBLISHED_MAX in lib/cards.js before the oldest active ones drop off the Cards, Exposure and Response tabs.`);
     } catch { /* table missing: nothing published */ }
   }
-  return res.json({ ok: failures.length === 0, checked: new Date().toISOString(), failures, archive_candidates: candidates, published_ai_cards: published, card_checks: cardChecks });
+  // yesterday's site load in one line (lib/sitelog.js); it never throws and never fails the check
+  const siteLoad = await siteLoadDigest(supabaseStore());
+
+  return res.json({ ok: failures.length === 0, checked: new Date().toISOString(), failures, archive_candidates: candidates, published_ai_cards: published, card_checks: cardChecks, site_load: siteLoad });
 }

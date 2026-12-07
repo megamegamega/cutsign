@@ -6,6 +6,17 @@
 // the card names, corrects the card's KEV row from the live catalog; (5) appends the generated
 // external-attack-surface queries (generic Shodan/Censys filters; the reader scopes them in their
 // own tool) after that table.
+// (7) page-view counting for the hand-written cards, the same cookie-less platform script the site's
+// own pages carry (api/page.js ANALYTICS_TAG): the cards' HTML is not touched for it.
+(function () {
+  try {
+    if (document.querySelector('script[src="/_vercel/insights/script.js"]')) return;
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    const s = document.createElement('script');
+    s.defer = true; s.src = '/_vercel/insights/script.js';
+    document.head.appendChild(s);
+  } catch { /* counting is never worth a broken card */ }
+})();
 (async function () {
   try {
     const slug = (location.pathname.match(/\/cards\/([a-z0-9-]+)\.html$/) || [])[1];
