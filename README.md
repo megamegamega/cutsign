@@ -508,9 +508,10 @@ move to post-quantum cryptography, and the weaknesses, deprecations and dates re
 public-key algorithms in use today. Like the ICS tag it is a tag, not a lane, and it changes no
 priority and gives no card. A story is tagged when extraction marked it (`pqc` in `sector_relevance`)
 or when its title or summary says so in words that mean little else: post-quantum, a NIST
-post-quantum standard by name, harvest now decrypt later, a named curve, an attack on RSA itself, an
-algorithm being distrusted or deprecated, or two weaker hints together (`lib/pqc.js`; deterministic,
-no model call, so earlier stories are found too). A story about malware is tagged only on the first
+post-quantum standard by name, harvest now decrypt later, an attack on RSA itself, a cryptographic
+weakness, or an algorithm or curve being distrusted or deprecated (`lib/pqc.js`; deterministic, no
+model call, so earlier stories are found too). Naming an algorithm is not enough: a certificate
+authority that mishandles its RSA keys is one operator's incident, not the transition. A story about malware is tagged only on the first
 of those groups: ransomware that encrypts with RSA is not transition news, a backdoor that adopts
 ML-KEM is. The topic gives a reader nothing to hunt and several things to plan for, so the tab is a
 tracker (`lib/pqcview.js`): first the dates ahead, which are every date later than its brief that a

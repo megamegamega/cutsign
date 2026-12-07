@@ -24,7 +24,7 @@ test('the stored tag is one word: variants add `pqc`, nothing else does', () => 
 const YES = [
   ['Agencies publish vendor questions for post-quantum cryptography readiness', 'CISA and the NSA released joint guidance with questions to assess supplier readiness. No threat actor activity is described.', 'post-quantum', 'guidance'],
   ['Lab publishes theoretical quantum attack on ML-KEM and ML-DSA; cryptographers call it impractical', 'A review group judged the attack impractical and urged continued migration.', 'post-quantum standard', 'research'],
-  ['Browser to distrust CA chains with ECDSA P-256 CA keys from March 15, 2027; no practical P-256 attack established', 'The browser will stop trusting chains that contain a CA key using P-256.', 'named curve', 'platform'],
+  ['Browser to distrust CA chains with ECDSA P-256 CA keys from March 15, 2027; no practical P-256 attack established', 'The browser will stop trusting chains that contain a CA key using P-256.', 'algorithm deprecation', 'platform'],
   ['Research reduces cost of attacking legacy 1024-bit RSA keys; no exploitation reported', 'Cryptographers report a cheaper signature forgery. The keys were not factored.', 'attack on RSA', 'research'],
   ['AI labs confirm undisclosed cryptographic weaknesses', 'Two labs said they found mathematical weaknesses in existing cryptography, without identifying the affected algorithms.', 'cryptographic weakness', 'research'],
   ['Explainer on harvest-now-decrypt-later risk', 'Contributors state there is no public evidence of it at scale.', 'harvest now decrypt later', 'analysis'],
@@ -51,6 +51,10 @@ const NO = [
   ['Startup raises funding for quantum computing hardware', 'The round values the company at $2B.'],
   ['Cryptography panel draws a crowd at RSA Conference', 'Vendors showed products.'],
   ['Library fixes RSA padding check', 'A cryptographic comparison was skipped in one code path.'],
+  // one operator's key handling: algorithms are named, nothing about them changes
+  ['CA revokes eight more intermediate certificates after private key mishap', 'The CA revoked eight RSA intermediates. A script also reduced eight ECDSA private keys to a single byte, which a researcher recovered.'],
+  ['Browsers block compromised CA certificates', 'The intermediates\' P-384 private keys were generated with small values, letting anyone recover them. Cryptographers confirmed the key exchange was unaffected.'],
+  ['Panel debates RSA key sizes', 'Cryptographers disagreed about elliptic curve alternatives and public-key algorithms.'],
 ];
 
 test('the wording rule tags transition stories and says why; look-alikes are left alone', () => {
@@ -59,11 +63,9 @@ test('the wording rule tags transition stories and says why; look-alikes are lef
   // the tag alone is enough, and is said first
   assert.deepEqual(pqcSignals({ title: 'Regulator sets a date', summary: '', sector_relevance: ['financial', 'pqc'] }), ['tagged at extraction']);
   assert.ok(isPqcStory({ title: 'x', summary: '', sector_relevance: ['post-quantum'] }));
-  // two weaker hints together tag a story; one does not
-  assert.deepEqual(pqcSignals({ title: 'Panel debates RSA key sizes', summary: 'Cryptographers disagreed.' }), ['RSA', 'cryptography']);
-  assert.deepEqual(pqcSignals({ title: 'Panel debates RSA key sizes', summary: '' }), []);
   // a story about malware is read for the first group only: a named family, or the words
-  assert.deepEqual(pqcSignals({ title: 'Group retools', summary: 'It now uses ECDSA P-256 keys and RSA.', malware_family: 'Example' }), []);
+  assert.deepEqual(pqcSignals({ title: 'Group retools', summary: 'It will deprecate RSA and stop trusting P-256 keys in its panel.', malware_family: 'Example' }), []);
+  assert.deepEqual(pqcSignals({ title: 'Group retools', summary: 'It will deprecate RSA and stop trusting P-256 keys in its panel.' }), ['algorithm deprecation'], 'the same words in a story that is not about malware');
   assert.deepEqual(pqcSignals({ title: 'Group retools', summary: 'It now wraps keys with ML-KEM.', malware_family: 'Example' }), ['post-quantum standard']);
   assert.ok(pqcSignals({ title: YES[11][0], summary: YES[11][1] }).includes('CNSA'));
   assert.deepEqual(pqcSignals({}), []);
