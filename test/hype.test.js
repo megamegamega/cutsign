@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryStore } from '../lib/store-memory.js';
+import { pendingVendorAdvisories, UNREAD_DAYS } from '../lib/hype.js';
 import { hypeScore, threadOf, hypeSweep, coverageOnlySweep, fetchKev, evidenceFingerprint, describeChanges, actionable, cardDevelopments, cardFacts, describeFacts, P1_REASON, DRAFT_RESERVE_MS , KEV_P1_REASON, KEV_P1_DAYS, kevListedLately, publishStrandedDrafts, STRANDED, STRANDED_REASON } from '../lib/hype.js';
 import { scrub, DraftSchema, draftBody, buildDraftInput, huntsWithoutEsql, backfillEsql, lintPublicEsql } from '../lib/carddraft.js';
 import { CARDS, cardIndex, aiCard, publishedRows } from '../lib/cards.js';
@@ -438,6 +439,27 @@ test('publish: a P1 is drafted and published on day one even with a score far be
 });
 
 /** Four more P1s behind the world's hot story: quick reads from two outlets, each with a fix version (actionable), far under the bar. */
+test('publish: a day-one card built from a quick read marks the brief link nobody opened and lists it for the follow-up, while the story is fresh', async (t) => {
+  t.after(off);
+  const now = Date.parse('2026-10-16T13:00:00Z');
+  const B = 'https://news.example.test/b';
+  const make = async (created_at) => {
+    const w = await published();
+    Object.assign(w.hot, { selected: false, threat_actor: null, cves: [], source_urls: ['https://news.example.test/a', B], raw_iocs: { exposure: { fixed_in: '2.4.1' } }, created_at });
+    const c = await hypeSweep(w.store, { run: w.run, fetchImpl: routed({}), now });
+    assert.equal(c.published, 1, JSON.stringify(c));
+    return { ...w, row: (await w.store.listCardDrafts())[0] };
+  };
+  const { row, hot } = await make(new Date(now - 3600_000).toISOString());
+  assert.deepEqual(row.draft.coverage.unread_sources, [{ url: B, story_id: hot.id }]);
+  assert.equal(row.draft.sources.find((x) => x.url === B).unread, true); assert.ok(!row.draft.sources.find((x) => x.url !== B).unread);
+  assert.match(draftBody(row, { published: true }), /news\.example\.test\/b<\/a>[^<]* · listed in the brief, not read when this version was written/);
+  assert.deepEqual(pendingVendorAdvisories([row]), [{ head_id: row.id, slug: row.promoted_slug, cve: null, story_id: hot.id, url: B, tries: 0 }]);
+  // a story older than the window: its card is not re-opened for a link of weeks ago
+  const old = await make(new Date(now - (UNREAD_DAYS + 1) * 86_400_000).toISOString());
+  assert.deepEqual(old.row.draft.coverage.unread_sources, []); assert.deepEqual(pendingVendorAdvisories([old.row]), []);
+});
+
 const moreP1s = (w) => { for (const n of [3, 4, 5, 6]) w.store._tables.stories.push(story(n, { run_id: w.run.id, selected: false, source_urls: ['https://news.example.test/a', 'https://news.example.test/b'], raw_iocs: { exposure: { fixed_in: `2.4.${n}` } } })); };
 
 test('publish: day-one cards go to the brief\'s first CARD_P1_PER_DAY P1s (3); the others are counted and wait for the publish bar, sweep after sweep', async (t) => {

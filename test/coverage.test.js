@@ -9,6 +9,7 @@ import {
   feedItems, matchItems, qids, rapid7Flags, redhatSummary, nvdSummary, etSids, coverageTerms,
   checkCoverage, diffCoverage, coverageStale, staleDiscovered, coverageTable, RECHECK_MS, ghFailure, ghTerm, aliases,
   NUCLEI_FOLDERS, nucleiTemplates, NUCLEI_ADVICE, nvdVendorAdvisories,
+  nameRule, nameNote, subjectTerms, vendorHost, vendorLink, COVERAGE_V,
 } from '../lib/coverage.js';
 import { draftBody } from '../lib/carddraft.js';
 
@@ -420,4 +421,90 @@ test('the Vendor row links the advisory the CVE record points to; NVD among the 
   // NVD unreachable: the row falls back to the sources and nothing throws
   const down = await checkCoverage({ cves: [CVE], sources: ['https://www.cisa.gov/news-events/alerts/x'], fetchImpl: fakeNet({ nvd: false }), githubToken: '', ...quick });
   assert.equal(byId(down, 'vendor').url, 'https://www.cisa.gov/news-events/alerts/x');
+});
+
+// ---- a campaign with no CVE: matched by its own name (2026-12-08) ---------------------------------
+
+const D1 = 'Mon, 07 Dec 2026 10:00:00 GMT';
+const nameHits = (terms, posts, now = Date.parse('2026-12-08T15:00:00Z')) => matchItems(feedItems(rss(posts.map((p, i) => ({ link: `https://s1.example.test/${i}`, date: D1, ...p })))), { cves: [], ...nameRule(terms), since: now - 45 * 86400_000 })
+  .map((h) => [Number(h.link.split('/').pop()), h.where, h.named.join('+')]);
+
+test('no CVE: a platform word met in passing is not coverage; the campaign\'s own name in a title, or two of its terms in the text, is', () => {
+  const T = ['Widgetry', 'GitHub'];
+  assert.deepEqual(subjectTerms(T), ['Widgetry']); assert.deepEqual(subjectTerms(['GitHub']), ['GitHub'], 'a platform name is the subject when there is no other');
+  assert.deepEqual(nameHits(T, [
+    { title: 'What defenders need to know about an agent framework', body: 'The framework is published on GitHub.' },      // 0: the post that filled the table
+    { title: 'What still works against GitHub Actions', body: 'Pull request triggers.' },                               // 1: the platform in a title
+    { title: 'Widgetry build systems breached', body: 'Bot accounts pushed workflows.' },                               // 2: its own name in a title
+    { title: 'Week in review', body: 'Widgetry said two of its GitHub bot accounts were hijacked.' },                   // 3: both terms in the text
+    { title: 'Secrets managers compared', body: 'Widgetry Vault is one option among several.' },                        // 4: its name alone, in passing
+    { title: 'Widgetry year in review', body: 'An older post.', date: 'Mon, 01 Jan 2024 10:00:00 GMT' },                // 5: before the campaign
+  ]), [[2, 'title', 'Widgetry'], [3, 'text', 'Widgetry+GitHub']]);
+  // a name shaped like a name carries a title on its own beside plain words; plain words need each other
+  assert.deepEqual(nameHits(['Widget2Shell', 'Backup', 'Remote'], [
+    { title: 'Why plans fail', body: 'Backup and remote work.' },
+    { title: 'Widget2Shell in the wild', body: '' },
+    { title: 'Remote Backup appliances under attack', body: '' },
+    { title: 'A roundup', body: 'Widget2Shell hit Backup servers.' },
+  ]), [[1, 'title', 'Widget2Shell'], [2, 'title', 'Backup+Remote'], [3, 'text', 'Widget2Shell+Backup']]);
+  // plain words somewhere in a long post are not the campaign, unless the title is about one of them
+  assert.deepEqual(nameHits(['Teams', 'Quick', 'Assist'], [
+    { title: 'Answering the post-quantum call', body: 'Security teams want quick wins; Teams can help.' },
+    { title: 'Quick Assist abused after Teams calls', body: '' },
+    { title: 'Help-desk scams on Teams', body: 'The caller asks the user to open Quick Assist.' },
+  ]), [[1, 'title', 'Teams+Quick+Assist'], [2, 'text', 'Teams+Quick+Assist']]);
+  // one term: matched by it, title or text; known only by a platform's name: titles alone
+  assert.deepEqual(nameHits(['Widgetry'], [{ title: 'Notes', body: 'Widgetry was breached.' }, { title: 'Widgetry breach', body: '' }]), [[0, 'text', 'Widgetry'], [1, 'title', 'Widgetry']]);
+  assert.deepEqual(nameHits(['GitHub'], [{ title: 'Notes', body: 'The tool is on GitHub.' }, { title: 'GitHub accounts hijacked', body: '' }]), [[1, 'title', 'GitHub']]);
+  // the words a headline opens with are never terms
+  assert.deepEqual(coverageTerms({ title: 'Hijacked Widgetry accounts push Malicious workflows; Public exploit Suspected' }), ['Widgetry']);
+});
+
+test('no CVE: the row says which name was found and where; it no longer claims a title it did not read', () => {
+  const hit = (where, named) => ({ how: 'name', where, named });
+  assert.equal(nameNote([hit('title', ['Widgetry'])]), 'names Widgetry in the title; matched by name: the campaign has no CVE');
+  assert.equal(nameNote([hit('text', ['Widgetry', 'GitHub'])]), 'mentions Widgetry and GitHub in its text; matched by name: the campaign has no CVE');
+  assert.equal(nameNote([hit('title', ['Widgetry']), hit('text', ['Widgetry', 'GitHub'])]), 'names Widgetry in the title or mentions Widgetry and GitHub in its text; matched by name: the campaign has no CVE');
+  assert.equal(nameNote([hit('title', ['Widget2Shell'])], { cve: true }), 'names Widget2Shell in the title; the feed text carries no CVE id');
+});
+
+test('no CVE: end to end, an unrelated post is "nothing found", the platform is not searched in the rule repositories, and the check carries its version', async () => {
+  const post = (title, body) => [{ title, link: 'https://www.sentinelone.com/blog/x', date: new Date().toUTCString(), body }];
+  const net = fakeNet({ s1BlogItems: post('An agent framework unmasked', 'Its code is on GitHub.') });
+  const cov = await checkCoverage({ cves: [], terms: ['Widgetry', 'GitHub'], fetchImpl: net, githubToken: 'tok', ...quick });
+  assert.equal(cov.v, COVERAGE_V);
+  assert.equal(byId(cov, 'sentinelone_blog').status, 'nothing found');
+  assert.equal(byId(cov, 'unit42').status, 'published'); assert.match(byId(cov, 'unit42').detail, /^A post about Widgetry \(names Widgetry in the title; matched by name: the campaign has no CVE\)$/);
+  const q = net.calls.filter((u) => u.includes('api.github.com/search/code')).map((u) => decodeURIComponent(u).replace(/.*[?&]q=/, '').replace(/ repo:.*/, ''));
+  assert.deepEqual(q, ['Widgetry'], '"GitHub" alone found every rule about GitHub');
+  const both = await checkCoverage({ cves: [], terms: ['Widgetry', 'GitHub'], fetchImpl: fakeNet({ s1BlogItems: post('Week in review', 'Widgetry said its GitHub bot accounts were hijacked.') }), githubToken: '', ...quick });
+  assert.match(byId(both, 'sentinelone_blog').detail, /^Week in review \(mentions Widgetry and GitHub in its text; matched by name: the campaign has no CVE\)$/);
+  // a stored check of a no-CVE campaign from before the rule is asked again at once; one with a CVE, or already on the rule, waits its day
+  const now = Date.now();
+  const old = { checked_at: new Date(now - 3600_000).toISOString(), cves: [], terms: ['Widgetry', 'GitHub'], lanes: [], summary: {}, exposure: null };
+  assert.equal(coverageStale(old, now, { shodanKey: '' }), true);
+  assert.equal(coverageStale({ ...old, v: COVERAGE_V }, now, { shodanKey: '' }), false);
+  assert.equal(coverageStale({ ...old, cves: [CVE] }, now, { shodanKey: '' }), false);
+  assert.equal(coverageStale({ ...old, terms: [] }, now, { shodanKey: '' }), false);
+});
+
+test('the vendor row: the affected vendor\'s own site is told by its name in the host, and its statement is preferred to its product pages', async () => {
+  const T = ['Widgetry', 'GitHub'];
+  assert.equal(vendorHost('https://discuss.widgetry.example.test/t/bulletin/1', T), true);
+  assert.equal(vendorHost('https://github.com/widgetry/server', T), false, 'the platform is not the vendor');
+  assert.equal(vendorHost('https://github.com/x', ['GitHub']), true, 'unless the campaign is about the platform itself');
+  assert.equal(vendorHost('https://news.example.test/widgetry-breach', T), false, 'the name in a path is some outlet writing about it');
+  assert.equal(vendorHost('javascript:alert(1)', T), false); assert.equal(vendorHost('https://abc.example.test/', ['Abc']), false, 'too short to tell');
+  const now = Date.parse('2026-12-08T15:00:00Z');
+  const links = ['https://developer.widgetry.example.test/docs/lock-files', 'https://discuss.widgetry.example.test/t/security-notice-2021-12-key-exposure/23512',
+    'https://discuss.widgetry.example.test/t/security-update-2026-64-regarding-ci-systems/78844', 'https://research.example.test/blog/stolen-widgetry-keys'];
+  assert.equal(vendorLink(links, T, { now }), links[2], 'a security path with this year in it');
+  assert.equal(vendorLink(links, T, { now, skip: [links[2]] }), links[1]);
+  assert.equal(vendorLink([links[0], 'https://www.widgetry.example.test/', 'https://www.widgetry.example.test/tag/news/'], T, { now }), null, 'a product page is not a statement');
+  // in the table: its own page among the card's sources outranks "nothing found" and any research host
+  const none = await checkCoverage({ cves: [], terms: T, sources: ['https://news.example.test/a'], fetchImpl: fakeNet(), githubToken: '', now, ...quick });
+  assert.equal(byId(none, 'vendor').status, 'nothing found');
+  const cov = await checkCoverage({ cves: [], terms: T, sources: ['https://news.example.test/a', 'https://www.cisa.gov/news-events/alerts/x', links[0], links[2]], fetchImpl: fakeNet(), githubToken: '', now, ...quick });
+  assert.deepEqual([byId(cov, 'vendor').status, byId(cov, 'vendor').url], ['published', links[2]]);
+  assert.match(byId(cov, 'vendor').detail, /^the vendor's own page among the card's sources: /);
 });

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { memoryStore } from '../lib/store-memory.js';
 import { followVendorAdvisory, VENDOR_TRIES } from '../lib/update.js';
 import { hypeSweep, actionsOnlySweep, pendingVendorAdvisories, developmentsFor } from '../lib/hype.js';
-import { buildDraftInput, MAX_DEVELOPMENTS, DEVELOPMENT_CHARS } from '../lib/carddraft.js';
+import { buildDraftInput, MAX_DEVELOPMENTS, DEVELOPMENT_CHARS, unreadUrls, dropRefs, finishDraftAnswer, draftBody, DraftSchema } from '../lib/carddraft.js';
 import { _resetBatchMode } from '../lib/batchmode.js';
 import { installFakeLLM, installFakeBatch, captureOutputs, defaultResponder } from './helpers.js';
 import { collectJobs } from '../lib/jobs.js';
@@ -212,4 +212,105 @@ test('batched: the advisory text travels with the job, so the revision that land
   const v2 = (await store.listCardDrafts({ limit: 10 })).find((x) => x.version === 2);
   assert.ok(v2.draft.sources.some((x) => x.ref === 'S2' && x.url === ADV), 'the cited advisory is kept, not dropped as an invented source');
   assert.equal(v2.draft.vendor_read[ADV].done, true);
+});
+
+// ---- a brief link nobody opened (2026-12-08) -------------------------------------------------------
+// A quick read fetches a story's first link only. A day-one card was written from that one article and
+// cited the second, unread, for "no vendor statement"; the second quoted the vendor's bulletin and linked it.
+
+const NEWS2 = 'https://press.example.test/2026/12/widgetry-urges-users-to-pause.html';
+const BULLETIN = 'https://discuss.widgetry.example.test/t/security-update-2026-64-regarding-ci-systems/78844';
+const DOCS = 'https://developer.widgetry.example.test/docs/lock-files';
+const page = (title, body) => new Response(`<html><head><title>${title}</title></head><body><article><h1>${title}</h1>${body}<p>${'Further general information for readers of this page. '.repeat(12)}</p></article></body></html>`, { status: 200, headers: { 'content-type': 'text/html' } });
+function pressNet({ links = true } = {}) {
+  const impl = async (url) => {
+    const u = String(url); impl.calls.push(u);
+    if (u.endsWith('/robots.txt')) return new Response('User-agent: *\nAllow: /', { status: 200 });
+    if (u === NEWS2) return page('Widgetry urges users to pause upgrades', `<p>In its security bulletin the company said it found malicious activity in its build systems and is rotating signing credentials.</p>${links ? `<p>See the <a href="${DOCS}">lock file documentation</a> and the <a href="${BULLETIN}">bulletin</a>.</p>` : ''}`);
+    if (u === BULLETIN) return page('Security update regarding CI systems', '<p>We identified potentially malicious activity involving our CI systems. Indicators: 192.0.2.44 and files.example.test. Avoid automated upgrades while signing credentials are rotated.</p>');
+    if (u.includes('cisa.gov/sites/default/files/feeds')) return new Response(JSON.stringify({ vulnerabilities: [] }), { status: 200 });
+    return new Response('nope', { status: 404 });
+  };
+  impl.calls = [];
+  return impl;
+}
+async function quickWorld() {
+  const store = memoryStore();
+  const brief = await store.insertBrief({ message_id: 'm2', brief_date: '2026-12-07', subject: 'brief', received_at: '2026-12-07T11:00:00Z', status: 'accepted' });
+  const run = await store.insertRun({ brief_id: brief.id, stage: 'sent', started_at: '2026-12-07T11:30:00Z' });
+  const story = { id: '00000002-0000-4000-8000-000000000000', run_id: run.id, ordinal: 1, status: 'extracted', selected: false, priority: 1, title: 'Widgetry GitHub breach: hijacked bot accounts likely stole signing credentials',
+    summary: 'A researcher reports two Widgetry bot accounts pushed secret-stealing workflows. The vendor has not issued a statement.', cves: [], threat_actor: null, malware_family: null, sector_relevance: ['all'], attack_techniques: [],
+    source_urls: [NEWS, NEWS2], raw_iocs: { exposure: { affected: ['Widgetry build systems'], fixed_in: null }, iocs: [] }, created_at: '2026-12-07T12:00:00Z',
+    sources: [], guidance: [], behaviors: [], samples: [], newIocs: [], repeatIocs: [], updates_story_id: null };
+  store._tables.stories.push(story);
+  const head = await store.insertCardDraft({ story_id: story.id, thread_ids: [story.id], title: 'Widgetry bot accounts hijacked', score: 3, reasons: ['P1 +2'], version: 1, status: 'promoted', promoted_slug: 'widgetry-bot-accounts-2026',
+    created_at: '2026-12-07T13:00:00Z', surfaced_at: '2026-12-07T13:00:00Z', fingerprint: JSON.stringify({ v: 2, facts: [] }), cost_usd: 0.05,
+    draft: { ...DRAFT, cves: [], sources: [{ ref: 'S1', url: NEWS, publisher: 'News' }, { ref: 'S2', url: NEWS2, publisher: null, unread: true }],
+      coverage: { v: 2, checked_at: new Date(NOW - 3600_000).toISOString(), cves: [], terms: ['Widgetry', 'GitHub'], lanes: [], summary: {}, exposure: null, unread_sources: [{ url: NEWS2, story_id: story.id }] } } });
+  return { store, run, story, head };
+}
+
+test('which links were never opened: a quick read\'s second link; the draft is told, cites it for nothing, and the page says so', async () => {
+  assert.deepEqual(unreadUrls({ selected: false, source_urls: [NEWS, NEWS2] }), [NEWS2]);
+  assert.deepEqual(unreadUrls({ selected: true, source_urls: [NEWS, NEWS2] }), [], 'a deep read rewrites the list to what it read');
+  assert.deepEqual(unreadUrls({ source_urls: [NEWS, NEWS2] }), [], 'a row that does not say is not guessed at');
+  const { story } = await quickWorld();
+  const base = { story, thread: [story], data: { date: '2026-12-07' }, score: 3, reasons: ['P1 +2'] };
+  const input = buildDraftInput(base);
+  assert.deepEqual(input.sources.map((x) => [x.ref, !!x.unread]), [['S1', false], ['S2', true]]);
+  assert.match(input.text, /sources: \[S1\] https:\/\/news\.example\.test\/[^ ]+ \[S2\] https:\/\/press\.example\.test\/[^ ]+ \(not read\)/);
+  assert.match(input.text, /\[S2\] https:\/\/press\.example\.test\/[^\n]+ — NOT READ: this page was never opened[^\n]+Do not cite it/);
+  // once a development brought its text it is a source like any other, and a prior draft that lists it unmarked keeps it so
+  assert.ok(!buildDraftInput({ ...base, developments: [{ url: NEWS2, day: '2026-12-07', kind: 'new_source', summary: 'x', excerpt: 'y' }] }).sources.some((x) => x.unread));
+  assert.ok(!buildDraftInput({ ...base, prior: { version: 2, draft: { ...DRAFT, sources: [{ ref: 'S1', url: NEWS }, { ref: 'S2', url: NEWS2 }] } } }).sources.some((x) => x.unread));
+  assert.ok(buildDraftInput({ ...base, prior: { version: 1, draft: { ...DRAFT, sources: [{ ref: 'S1', url: NEWS }, { ref: 'S2', url: NEWS2, unread: true }] } } }).sources.some((x) => x.unread), 'still unread on a revision made for another reason');
+  // the answer: every [S2] is taken out, the source stays listed and marked
+  assert.deepEqual(dropRefs({ a: 'No vendor statement yet. [S1][S2]', b: ['Two outlets. [S2]', 'kept [S12]'], n: 3 }, ['S2']), { a: 'No vendor statement yet. [S1]', b: ['Two outlets.', 'kept [S12]'], n: 3 });
+  const answer = { ...DRAFT, verdict: 'Pin versions today. [S1][S2]', what_happened: ['The vendor has not issued a statement. [S1] [S2]', 'Two bot accounts pushed workflows. [S1]'], sources: [{ ref: 'S1', url: NEWS, publisher: 'News' }, { ref: 'S2', url: NEWS2, publisher: null }] };
+  const { draft } = await finishDraftAnswer({ input, args: { schema: DraftSchema }, messages: [] }, { data: answer, cost: 0, text: '', model: 'test' }, { thread: [story] });
+  assert.equal(draft.verdict, 'Pin versions today. [S1]'); assert.deepEqual(draft.what_happened, ['The vendor has not issued a statement. [S1]', 'Two bot accounts pushed workflows. [S1]']);
+  assert.deepEqual(draft.sources.map((x) => [x.ref, x.url, !!x.unread]), [['S1', NEWS, false], ['S2', NEWS2, true]]);
+  assert.match(draftBody({ draft, version: 1, created_at: '2026-12-07T13:00:00Z', score: 3, reasons: [] }), /widgetry-urges-users-to-pause\.html<\/a> · listed in the brief, not read when this version was written/);
+});
+
+test('a fresh card\'s unread brief link waits beside the advisories, is read as a development, and the vendor page it links to is read with it', async () => {
+  const { store, run, story, head } = await quickWorld();
+  assert.deepEqual(pendingVendorAdvisories([head]), [{ head_id: head.id, slug: 'widgetry-bot-accounts-2026', cve: null, story_id: story.id, url: NEWS2, tries: 0 }]);
+  const calls = llm({ ...material, kinds: ['new_iocs', 'other'], summary: 'The vendor published a bulletin with indicators and asks users to pause upgrades.' });
+  const fetchImpl = pressNet();
+  const r = await followVendorAdvisory(store, pendingVendorAdvisories([head])[0], { fetchImpl, now: NOW });
+  assert.deepEqual([r.done, r.note, r.high], [true, 'read, material', 2], JSON.stringify(r));
+  assert.equal(calls.filter((x) => x.schemaName === 'watch_assessment').length, 2, 'the link and the one page it points to on the vendor\'s site');
+  assert.ok(!fetchImpl.calls.includes(DOCS), 'a product page is not followed');
+  const evs = store._tables.watch_events;
+  assert.deepEqual(evs.map((e) => [e.url, e.level, !!e.assessment.brief_link, !!e.assessment.vendor_advisory]), [[NEWS2, 'HIGH', true, false], [BULLETIN, 'HIGH', false, true]]);
+  const w = store._tables.watches.find((x) => x.id === evs[0].watch_id);
+  assert.equal(w.story_id, story.id, 'a story with no CVE and no deep read had no watch: it has one now'); assert.deepEqual(w.urls, [NEWS2, BULLETIN]); assert.equal(w.state.revived_by, 'unread brief link');
+  const marked = await store.getCardDraft(head.id);
+  assert.equal(marked.draft.vendor_read[NEWS2].done, true); assert.deepEqual(pendingVendorAdvisories([marked]), []);
+  assert.ok(out.discord.some((l) => l.startsWith(`Cutsign ▣ unread brief link read for "${story.title}": 2 sources read (2 HIGH)`)), out.discord.join('\n'));
+  // the tick's card loop: a revision written from both pages; the link is a read source now, and the vendor row finds the bulletin
+  const c = await hypeSweep(store, { run, fetchImpl, now: NOW + 60_000, actions: false });
+  assert.equal(c.revised, 1, JSON.stringify(c)); assert.equal(c.errors, 0, JSON.stringify(c));
+  const ask = calls.filter((x) => x.schemaName === 'card_draft').at(-1).messages[0].content;
+  assert.match(ask, /<development ref="S\d" date="\d{4}-\d\d-\d\d" kind="new_source">\nreading: [^\n]+\n<source_text>[^<]*192\.0\.2\.44[^<]*<\/source_text>/);
+  assert.ok(!/NOT READ/.test(ask), 'nothing is unread any more');
+  const v2 = (await store.listCardDrafts({ limit: 10 })).find((x) => x.version === 2);
+  assert.ok(v2.draft.sources.some((x) => x.url === BULLETIN)); assert.ok(!v2.draft.sources.some((x) => x.unread));
+  const vendor = v2.draft.coverage.lanes.find((l) => l.id === 'vendor');
+  assert.deepEqual([vendor.status, vendor.url], ['published', BULLETIN]);
+  assert.deepEqual(v2.draft.coverage.unread_sources, [{ url: NEWS2, story_id: story.id }], 'still listed by the check; the mark on the card is what says it was read');
+  assert.deepEqual(pendingVendorAdvisories([v2]), []);
+});
+
+test('an unread link with no vendor page behind it is read alone; an old card is not re-opened for one', async () => {
+  const { store, head } = await quickWorld();
+  const calls = llm({ ...material, material: false, kinds: [], summary: 'It repeats what is known.' });
+  const fetchImpl = pressNet({ links: false });
+  const r = await followVendorAdvisory(store, pendingVendorAdvisories([head])[0], { fetchImpl, now: NOW });
+  assert.deepEqual([r.done, r.note, r.high], [true, 'read, nothing new', 0]);
+  assert.equal(calls.filter((x) => x.schemaName === 'watch_assessment').length, 1); assert.ok(!fetchImpl.calls.includes(BULLETIN));
+  // a card whose check lists nothing unread (an older story: lib/hype.js UNREAD_DAYS) has nothing waiting
+  const old = { ...head, draft: { ...head.draft, coverage: { ...head.draft.coverage, unread_sources: [] } } };
+  assert.deepEqual(pendingVendorAdvisories([old]), []);
 });
