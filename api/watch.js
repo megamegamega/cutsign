@@ -46,6 +46,32 @@ export default async function handler(req, res) {
     // seconds into the tick at which each step ended: one log line and a field of the answer, so a tick
     // that runs close to the 300 s is read from the log without guessing which step took the time
     const secs = {}; const mark = (k) => { secs[k] = Math.round((Date.now() - started) / 1000); };
+    // Before anything else: a brief linked under older rules gets the current ones once (lib/pipeline.js
+    // relinkUnlinked). A story the new rule ties to an earlier one is linked, a link the rule no longer makes
+    // is taken back with the card written from it, and the card loop below then runs for its brief. The
+    // briefs of the last three days, newest first; one already under the current rules costs nothing. First,
+    // so a busy tick cannot leave it out (2026-12-09: it sat after the watches behind a 120 s limit, the tick
+    // spent that on batched answers, and one of those re-issued the very card it was there to put right) and
+    // so a batched draft for a thread it takes apart is dropped instead of published. A failure is said.
+    let relink = { relinked: 0, runs: [] };
+    try {
+      for (const r of (await store.listRecentSentRuns(3)).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at))).slice(0, 3)) {
+        const one = await relinkUnlinked(store, r);
+        if (!one.relinked && !one.unlinked) continue;
+        relink.relinked += one.relinked; relink.runs.push(r.id);
+        if (one.unlinked) { relink.unlinked = (relink.unlinked || 0) + one.unlinked; relink.cards_restored = (relink.cards_restored || 0) + one.cards.restored; }
+      }
+    } catch (e) { relink = { ...relink, error: String(e?.message || e).slice(0, 160) }; await postDiscord(`Cutsign ✖ story links re-check failed (tried again next tick): ${relink.error}`); }
+    // and that brief's card loop at once, with a day-one first draft written live (lib/hype.js liveDayOne): a
+    // story a wrong link had put under another story's card has no card of its own, and its brief is hours old.
+    // Only on a tick that took links apart; the usual loop further down runs as always.
+    for (const id of relink.unlinked ? relink.runs : []) {
+      try {
+        const r = await store.getRun(id);
+        if (r?.stage === 'sent') { const now = { run: r, actions: false, deadline: started + 200_000, reserveMs: 10_000, liveDayOne: true }; const h = await hypeSweep(store, now); relink.sweep = { published: (relink.sweep?.published || 0) + (h.published || 0), drafted_live: (relink.sweep?.drafted_live || 0) + (h.drafted_live || 0), submitted: (relink.sweep?.submitted || 0) + (h.submitted || 0), errors: (relink.sweep?.errors || 0) + (h.errors || 0) }; }
+      } catch (e) { relink.sweep_error = String(e?.message || e).slice(0, 160); }
+    }
+    mark('relink');
     // Batched model answers first (lib/jobs.js): the hunt proposals and card drafts submitted earlier at
     // half price land here — a proposal onto its story, a card published with its coverage check and mail.
     // The deadline leaves room for one live rerun of a failed card draft (150 s, LIVE_RESERVE_MS): at
@@ -109,20 +135,6 @@ export default async function handler(req, res) {
     // The card loop runs for today's brief and for the run of every story that developed this tick: a
     // story from two weeks ago that just landed in KEV or got a new write-up is scored where it lives.
     let hype = {};
-    // a brief linked under older rules gets the current ones once (lib/pipeline.js relinkUnlinked): a story the
-    // new rule ties to an earlier one is linked, a link the rule no longer makes is taken back with the card
-    // written from it, and the loop below then runs for its brief. The newest three briefs, newest first;
-    // one already under the current rules costs nothing.
-    let relink = { relinked: 0, runs: [] };
-    try {
-      for (const r of [...recentRuns].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at))).slice(0, 3)) {
-        if (Date.now() - started > 120_000) break;
-        const one = await relinkUnlinked(store, r);
-        if (!one.relinked && !one.unlinked) continue;
-        relink.relinked += one.relinked; relink.runs.push(r.id);
-        if (one.unlinked) { relink.unlinked = (relink.unlinked || 0) + one.unlinked; relink.cards_restored = (relink.cards_restored || 0) + one.cards.restored; }
-      }
-    } catch (e) { relink = { ...relink, error: String(e?.message || e).slice(0, 160) }; }
     // stories that developed in the last day (this tick's events, or an update mail's) keep their run in the
     // loop for a day, so a draft the inbound function could not finish inside its budget is written here
     let recentStoryIds = [];
@@ -130,7 +142,7 @@ export default async function handler(req, res) {
     // and for a run whose hunt proposals just landed (a day-one draft waited for them, lib/hype.js)
     const landedRuns = jobs.runs || [];
     const staleRuns = cardChecks.runs || [];
-    if (counts.events > 0 || recentStoryIds.length || landedRuns.length || staleRuns.length || relink.relinked > 0) {
+    if (counts.events > 0 || recentStoryIds.length || landedRuns.length || staleRuns.length || relink.runs.length > 0) {
       try {
         const latest = (await store.listRecentSentRuns(3)).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
         const runIds = new Set([...(latest ? [latest.id] : []), ...(relink.runs || []), ...staleRuns, ...landedRuns]);
