@@ -268,6 +268,7 @@ a{color:var(--ink)}
 
     <h2>Inferred detections — while you wait</h2>
     <p class="src">Huntress and Blackpoint published the behaviors; Elastic and one community author published ready-made queries. These searches put the same behaviors into generic field names. They are inferred: tune them to your data before trusting them, expect the look-alikes noted on each, and anything published above supersedes them. A hit is a reason to look, not proof of compromise.</p>
+    <p><b>As standing alerts:</b> the edge rule for this CVE, alerting on every match; Sysmon on IIS servers — event 1 for what the worker starts (hunts 3 and 4), event 7 for the PowerShell engine (hunt 10), event 11 for files it creates (hunt 11), event 3 for connections it opens (hunt 13); certificate-authority events 4886 and 4887 (hunt 9); the web-log shapes (hunts 1 and 2).</p>
     <p><b>Splunk (<code>index=*</code>) / Elastic ES|QL (<code>FROM logs-*</code>)</b> — CIM Web, Endpoint and Network Traffic field names for Splunk, ECS for Elastic, Sysmon names for process events; tune to your add-on or integration. Replace each <code>&lt;placeholder&gt;</code> with your own values. Whether the special characters appear raw or percent-encoded depends on the device that wrote the log.</p>
     <div class="qs">
     <pre data-q="spl">
@@ -363,6 +364,14 @@ index=* earliest=-7d@d src IN (&lt;server-or-device-addresses&gt;) NOT dest IN (
 | stats dc(dest_port) as ports values(dest_port) as port_list values(action) as action by src dest _time
 | where ports>=3
 
+# 13. Sysmon EID 3: the IIS worker opening connections to internal admin ports or to outside addresses.
+#     Look-alikes: applications that call a database, a directory or an outside API. Baseline per application.
+
+index=* earliest=-7d@d EventCode=3 (Image="*\\w3wp.exe" OR process_name="w3wp.exe") (dest_port IN (88,135,389,445,636,3389,5985,5986) OR NOT dest IN (&lt;internal-ranges&gt;))
+| stats count min(_time) as first_seen values(dest_port) as ports by host dest
+| convert ctime(first_seen)
+| sort first_seen
+
 </pre>
     <pre data-q="esql">
 
@@ -447,6 +456,13 @@ FROM logs-*
 | STATS ports = COUNT_DISTINCT(destination.port), port_list = VALUES(destination.port), action = VALUES(event.action) BY source.ip, destination.ip, window
 | WHERE ports >= 3
 
+// 13. Sysmon EID 3: the IIS worker opening connections to internal admin ports or to outside addresses.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND event.code == "3" AND process.name == "w3wp.exe" AND (destination.port IN (88, 135, 389, 445, 636, 3389, 5985, 5986) OR NOT CIDR_MATCH(destination.ip, "&lt;internal-range&gt;"))
+| STATS connections = COUNT(*), first_seen = MIN(@timestamp), ports = VALUES(destination.port) BY host.name, destination.ip
+| SORT first_seen ASC
+
 </pre>
     </div>
 
@@ -456,7 +472,7 @@ FROM logs-*
       <li><span class="d">Dec 8</span><span>Microsoft ships the .NET Framework updates and publishes CVE-2026-142748; VulnCheck publishes a root-cause analysis with a basic proof of concept; watchTowr and Previdian open their trackers. Microsoft's advisory recorded no exploitation at release</span></li>
       <li><span class="d">Dec 9</span><span>Searchlight publishes its full write-up, saying exploitation had been recorded; Blackpoint dates the first attempts in its customers' environments to 05:45 US Eastern time and VulnCheck its sensor hits to about 9 AM; Huntress reports more than 530 servers in about 465 organizations by 16:37 UTC; payloads reported include TDGate, NukeRAT, XMRig and GodPotato, with searches for machine keys and cloud credentials</span></li>
       <li><span class="d">Dec 9</span><span>CISA adds CVE-2026-142748 to the KEV catalog, federal due date Dec 12; Azure WAF custom rules are available from Microsoft; Microsoft revises the advisory (table correction only)</span></li>
-      <li><span class="d">Dec 9</span><span>This card issued, and re-issued the same day: what process data will not show, the computer-account certificate route, containment notes for a certificate authority, four more hunts</span></li>
+      <li><span class="d">Dec 9</span><span>This card issued, and re-issued the same day: what process data will not show, the computer-account certificate route, containment notes for a certificate authority, five more hunts, a list of standing alerts</span></li>
     </ul>
 
     <h2>Sources</h2>
