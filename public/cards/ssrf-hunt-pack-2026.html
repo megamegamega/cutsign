@@ -94,7 +94,7 @@ a{color:var(--ink)}
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">Technique reference</span>
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">No CVE · CWE-918</span>
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">Queries are templates</span>
-    <span class="asof">as of 2026-11-21 · re-issued (first issued 2026-11-20)</span>
+    <span class="asof">as of 2026-12-09 · re-issued (first issued 2026-11-20)</span>
   </div>
   <div class="inner">
     <h1>SSRF hunting &amp; detection — find the endpoints, then prove which fetches happened</h1>
@@ -112,7 +112,7 @@ a{color:var(--ink)}
     <p class="verdict"><b>Verdict: nothing to patch from a vendor — this is an inventory and egress job. List every place a server fetches a URL it was handed, then judge success from what the server did, not from what the WAF logged.</b> Work in three passes. First, find the endpoints that accept URLs (code search, API inventory, Q1). Second, find the requests that pointed them at metadata, internal or out-of-band destinations (Q2, Q3). Third, check whether the receiving server then resolved or reached that destination (Q4 to Q7); a match is the only passive evidence that a fetch happened. Passive methods produce candidates: each one needs a single targeted, authorized test to confirm. Where one SSRF has been confirmed, expect siblings, because the same helper or HTTP client is usually called from other endpoints. Escalate when a web or application server reaches a metadata endpoint it has no reason to call, or when instance credentials are used from somewhere else (Q6, Q9).</p>
 
     <h2>30-second read</h2>
-    <p><b>Inventory</b> — Q1 lists hosts, paths and parameters whose value is a URL. <b>Attempts</b> — Q2 flags values aimed at metadata endpoints, loopback, private ranges, non-HTTP schemes and disguised IP addresses; Q3 flags out-of-band testing domains. <b>Proof</b> — Q4 finds your hosts looking up those testing domains; Q5, the headline query, pairs a destination named in a request with a lookup or connection inside a minute; Q6 watches for new callers of the metadata endpoint; Q7 watches the web tier for new internal destinations and scanning bursts. <b>Impact</b> — Q8 compares response size and time on suspect requests with the endpoint's norm; Q9 (AWS only) finds instance credentials used from elsewhere. Every query is a template: field names follow Splunk CIM and Elastic ECS defaults, and none has been run against real data.</p>
+    <p><b>Inventory</b> — Q1 lists hosts, paths and parameters whose value is a URL. <b>Attempts</b> — Q2 flags values aimed at metadata endpoints, loopback, private ranges, non-HTTP schemes, disguised IP addresses and wildcard-DNS hostnames that resolve to an internal address; Q3 flags out-of-band testing domains; Q3b finds an endpoint tested with a callback domain and afterwards pointed inward. <b>Proof</b> — Q4 finds your hosts looking up those testing domains; Q5, the headline query, pairs a destination named in a request with a lookup or connection inside a minute; Q6 watches for new callers of the metadata endpoint; Q7 watches the web tier for new internal destinations and scanning bursts. <b>Impact</b> — Q8 compares response size and time on suspect requests with the endpoint's norm; Q9 (AWS only) finds instance credentials used from elsewhere. Every query is a template: field names follow Splunk CIM and Elastic ECS defaults, and none has been run against real data.</p>
 
     <div class="cols">
       <div>
@@ -157,6 +157,14 @@ a{color:var(--ink)}
     </ul>
     <p><b>Recognizing the tool.</b> BBOT's <code>generic_ssrf</code> module (flagged active, invasive and web-heavy) sends three tests per URL: one GET per parameter name from a fixed list of 28 (<code>Dest</code>, <code>Redirect</code>, <code>URI</code>, <code>Path</code>, <code>Continue</code>, <code>URL</code> and so on); a POST carrying all 28 at once, sent in capitalized and then lower-case form; and an XML body with an external entity. Each value is <code>http://</code> plus a four-character label on an interactsh domain. The POST can be padded with about a megabyte of filler under the form field <code>__nowafpls_pad</code> to get past a WAF's body inspection limit, so look for oversized POSTs to endpoints that normally take small ones. An AI-driven agent varies its requests more: key on the callback domains and the source's session, not on a request shape.</p>
 
+    <h2>What the domains tell you</h2>
+    <p>Two classes of hostname turn up in SSRF testing and they do not weigh the same. Read each by who looked it up and by what address stands behind it.</p>
+    <ul>
+      <li><b>Callback domains, resolved by a server: high signal.</b> The public Interactsh domains (<span class="v">oast.fun</span>, <span class="v">oast.pro</span>, <span class="v">oast.live</span>, <span class="v">oast.site</span>, <span class="v">oast.online</span>, <span class="v">oast.me</span>) and the Burp Collaborator domains exist to record that something called them. Nothing in production is built on them, so an application server that resolves one acted on supplied input: SSRF, or another injection class that uses the same callbacks. A workstation, a resolver or a URL sandbox doing the same lookup means much less (Q4 names the client). The lookup shows the input was acted on; an HTTP connection to the callback host is what proves the fetch.</li>
+      <li><b>Wildcard-DNS hostnames: weak alone, strong with an internal address.</b> Under <span class="v">nip.io</span> and <span class="v">sslip.io</span> every name resolves to the IP address written in it, with dots, with dashes, as eight hex digits, and with any label in front: <code>10.0.0.1.nip.io</code>, <code>app-10-0-0-1.nip.io</code> and <code>0a000001.nip.io</code> all resolve to 10.0.0.1. Developers use these services for local testing, so the domain by itself is weak. It becomes strong when the address in the name is private, loopback, link-local or a metadata address: the value reads as an ordinary public hostname, which is how it gets through a check that only refuses IP literals and internal names, and the server is then sent to its own inside. Q2 labels these <code>wildcard_dns_internal</code>; Q4 finds a server resolving one.</li>
+      <li><b>One, then the other, at the same endpoint: treat as an incident.</b> A callback domain is how a caller learns that an endpoint fetches. A wildcard-DNS name or a literal internal address sent to that same endpoint afterwards means the caller has its answer and has moved from testing to using the server's network position. Q3b lists those endpoints. For each, check what the responses returned (Q8), whether the server then called a metadata endpoint (Q6), and whether its credentials were used from elsewhere (Q9). An authorized tester follows the same sequence, so check the source against the test schedule first.</li>
+    </ul>
+
     <h2>Detection coverage — as of Nov 21</h2>
     <table>
       <tr><th>Category</th><th>Source</th><th>Status</th></tr>
@@ -178,7 +186,7 @@ a{color:var(--ink)}
         <h2>Do now</h2>
         <ul>
           <li>Run Q1 over 30 days to list the endpoints that accept URLs, and give the list to the application owners with the code-search checklist</li>
-          <li>Run Q2, Q3 and Q4 over the same window, then Q5 for the destinations that show up on both sides</li>
+          <li>Run Q2, Q3, Q3b and Q4 over the same window, then Q5 for the destinations that show up on both sides</li>
           <li>Schedule Q6 and Q9 as alerts: a server newly calling a metadata endpoint, or instance credentials used from elsewhere, needs no tuning to matter</li>
           <li>Require IMDSv2 on every instance and set default-deny egress from the web tier</li>
           <li>Fix in code: allow-list destinations, validate the resolved address on every hop, restrict schemes, stop following redirects</li>
@@ -189,6 +197,7 @@ a{color:var(--ink)}
         <h2>Escalation triggers</h2>
         <ul>
           <li>Q5 pairs a requested destination with a lookup or connection from the receiving server: treat the endpoint as vulnerable and find out what was returned</li>
+          <li>Q3b lists an endpoint tested with a callback domain and afterwards pointed at an internal destination, or Q4 shows a server resolving a wildcard-DNS name with an internal address in it: the fetch is confirmed and is being used. Incident, unless the source is an authorized test</li>
           <li>Q6 shows a web server, interpreter or rendering helper calling a metadata endpoint: assume the role's credentials were read</li>
           <li>Q9 or a GuardDuty credential-exfiltration finding: incident. Revoke the role's sessions and review what the credentials did</li>
           <li>Q7b burst from a web-tier host: the application is being used to scan the internal network</li>
@@ -221,8 +230,12 @@ Out-of-band testing domains
   dnslog.cn                                                                      DNS callback logger
   ngrok.io, ngrok-free.app                                                       tunnelling service
 
+Wildcard-DNS services
+  nip.io, sslip.io           every name under them resolves to the IP address written in the name
+                             (10.0.0.1.nip.io, app-10-0-0-1.nip.io and 0a000001.nip.io all resolve to 10.0.0.1)
+
 </pre>
-    <p class="src">The testing domains are shared services that authorized testers and developers also use, and the list can never be complete: a callback server can be self-hosted under any domain. Q5 is the method that does not depend on the list. <span class="v">requestrepo.com</span> is on it because Sysdig recorded it in the LMDeploy exploitation.</p>
+    <p class="src">The testing domains are shared services that authorized testers and developers also use, and the list can never be complete: a callback server can be self-hosted under any domain. Q5 is the method that does not depend on the list. <span class="v">requestrepo.com</span> is on it because Sysdig recorded it in the LMDeploy exploitation. The wildcard-DNS list is no more complete: <span class="v">nip.io</span> documents that it answers the same way for custom domains pointed at it, and the owner of any DNS zone can publish a name that resolves to an internal address. Q2 and Q4 catch the two public services; Q5 catches the rest when the lookup is logged.</p>
 
     <div id="pubguid" hidden></div>
 
@@ -271,7 +284,7 @@ FROM logs-*
 </pre>
     </div>
 
-    <p><b>Q2 · Inbound SSRF attempts.</b> <b>Detects:</b> parameter values that point at a metadata endpoint, loopback, a private or link-local address, a non-HTTP scheme (file, gopher, dict, ftp), or an IP address written in decimal, hex, octal or IPv6-mapped form. <b>Needs:</b> the same logs as Q1. <b>Read:</b> the <code>kinds</code> column says which class matched. A 4xx from the WAF is a blocked attempt. A 2xx or 5xx means the request reached the application: take those endpoints to Q5 and Q8. Many paths from one client in a short time is a scanner. <b>False positives:</b> authorized scanning, OAuth <code>redirect_uri</code> values pointing at localhost (normal for native and command-line clients), admin tools that take an internal address by design, parameters that carry a client address. <b>Misses:</b> everything Q1 misses, plus hostnames that resolve to internal addresses and redirects, which look like ordinary external URLs here.</p>
+    <p><b>Q2 · Inbound SSRF attempts.</b> <b>Detects:</b> parameter values that point at a metadata endpoint, loopback, a private or link-local address, a non-HTTP scheme (file, gopher, dict, ftp), an IP address written in decimal, hex, octal or IPv6-mapped form, or a wildcard-DNS hostname (<span class="v">nip.io</span>, <span class="v">sslip.io</span>). <b>Needs:</b> the same logs as Q1. <b>Read:</b> the <code>kinds</code> column says which class matched. <code>wildcard_dns_internal</code> is a name that resolves to a private, loopback, link-local or metadata address and ranks with the literal classes; plain <code>wildcard_dns</code> carries a public address and is weak (developers use these services). A 4xx from the WAF is a blocked attempt. A 2xx or 5xx means the request reached the application: take those endpoints to Q5 and Q8. Many paths from one client in a short time is a scanner. <b>False positives:</b> authorized scanning, OAuth <code>redirect_uri</code> values pointing at localhost (normal for native and command-line clients), admin tools that take an internal address by design, parameters that carry a client address. <b>Misses:</b> everything Q1 misses, plus other hostnames that resolve to internal addresses (any DNS zone can publish one) and redirects, which look like ordinary external URLs here.</p>
     <div class="qs">
     <pre data-q="spl">
 
@@ -284,7 +297,9 @@ index=* sourcetype=&lt;web_access&gt; earliest=-7d uri_query=*
     match(q, "=(file|gopher|dict|ftp)://"), "scheme",
     match(q, "=(https?://)?(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1\])([^0-9a-z.]|$)"), "loopback",
     match(q, "=(https?://)?(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})([^0-9a-z.]|$)"), "internal",
-    match(q, "=https?://(\d{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.]|$)"), "encoded_ip")
+    match(q, "=https?://(\d{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.]|$)"), "encoded_ip",
+    match(q, "[=/.\-]((127|10)[.\-]\d{1,3}[.\-]\d{1,3}[.\-]\d{1,3}|172[.\-](1[6-9]|2\d|3[01])[.\-]\d{1,3}[.\-]\d{1,3}|192[.\-]168[.\-]\d{1,3}[.\-]\d{1,3}|169[.\-]254[.\-]\d{1,3}[.\-]\d{1,3}|100[.\-]100[.\-]100[.\-]200|0[.\-]0[.\-]0[.\-]0|7f[0-9a-f]{6}|0a[0-9a-f]{6}|a9fe[0-9a-f]{4}|c0a8[0-9a-f]{4}|ac1[0-9a-f]{5}|\-\-1)\.(nip|sslip)\.io([^0-9a-z.\-]|$)"), "wildcard_dns_internal",
+    match(q, "(^|[^a-z0-9\-])(nip|sslip)\.io([^0-9a-z.\-]|$)"), "wildcard_dns")
 | where isnotnull(kind)
 | stats count as requests dc(src) as clients values(kind) as kinds values(status) as statuses min(_time) as first max(_time) as last by site uri_path
 | sort - requests
@@ -303,7 +318,9 @@ FROM logs-*
     q RLIKE """.*=(file|gopher|dict|ftp)://.*""", "scheme",
     q RLIKE """.*=(https?://)?(localhost|127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|0\.0\.0\.0|\[::1\])([^0-9a-z.].*)?""", "loopback",
     q RLIKE """.*=(https?://)?(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|169\.254\.[0-9]{1,3}\.[0-9]{1,3})([^0-9a-z.].*)?""", "internal",
-    q RLIKE """.*=https?://([0-9]{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.].*)?""", "encoded_ip")
+    q RLIKE """.*=https?://([0-9]{8,10}|0x[0-9a-f]{8}|0[0-7]{9,11}|0x[0-9a-f]{1,2}(\.0x[0-9a-f]{1,2}){3}|0[0-7]{1,3}(\.0[0-7]{1,3}){3}|\[(0:){5}ffff:[0-9a-f.:]+\]|\[::ffff:[0-9a-f.:]+\])([^0-9a-z.].*)?""", "encoded_ip",
+    q RLIKE """.*[=/.\-]((127|10)[.\-][0-9]{1,3}[.\-][0-9]{1,3}[.\-][0-9]{1,3}|172[.\-](1[6-9]|2[0-9]|3[01])[.\-][0-9]{1,3}[.\-][0-9]{1,3}|192[.\-]168[.\-][0-9]{1,3}[.\-][0-9]{1,3}|169[.\-]254[.\-][0-9]{1,3}[.\-][0-9]{1,3}|100[.\-]100[.\-]100[.\-]200|0[.\-]0[.\-]0[.\-]0|7f[0-9a-f]{6}|0a[0-9a-f]{6}|a9fe[0-9a-f]{4}|c0a8[0-9a-f]{4}|ac1[0-9a-f]{5}|\-\-1)\.(nip|sslip)\.io([^0-9a-z.\-].*)?""", "wildcard_dns_internal",
+    q RLIKE """(.*[^a-z0-9\-])?(nip|sslip)\.io([^0-9a-z.\-].*)?""", "wildcard_dns")
 | WHERE kind IS NOT NULL
 | STATS requests = COUNT(*), clients = COUNT_DISTINCT(source.ip), kinds = VALUES(kind), statuses = VALUES(http.response.status_code), first = MIN(@timestamp), last = MAX(@timestamp) BY url.domain, url.path
 | SORT requests DESC
@@ -340,30 +357,75 @@ FROM logs-*
 </pre>
     </div>
 
-    <p><b>Q4 · DNS lookups for out-of-band testing domains.</b> <b>Detects:</b> one of your hosts resolving one of those domains. From a server, that means something on it acted on supplied input: blind SSRF, or another injection class that uses the same callbacks. <b>Needs:</b> DNS query logs that keep the client address. Logs taken upstream of the resolver show the resolver as the client. <b>Read:</b> the client is the host that did the lookup. The subdomain is unique per test, so match it against the Q3 requests to find the endpoint. <b>False positives:</b> testers' and developers' workstations, sandboxes and mail or URL scanners that open links. <b>Note:</b> the KQL line relies on <code>dns.question.registered_domain</code>, which can differ for domains on the public suffix list; the ES|QL query matches on the full name instead.</p>
+    <p><b>Q3b · Probe, then use: one endpoint, a callback domain and afterwards an internal destination.</b> <b>Detects:</b> a host and path whose parameter values carried a callback domain and, later, a metadata, loopback or private address, written as a literal or inside a wildcard-DNS name. The first stage tests whether the endpoint fetches; the second uses it. <b>Needs:</b> the same logs as Q1. <b>Read:</b> one row per endpoint. <code>probe_clients</code> and <code>inward_clients</code> say whether the same source did both; a short time between <code>first_probe</code> and <code>last_inward</code> from one source is one session. Take each row to Q5, Q6 and Q8 for what the server did and returned. <b>False positives:</b> an authorized scanner or tester runs the same two stages, so check the source against the test schedule; an endpoint that takes internal addresses by design and was also scanned. <b>Misses:</b> everything Q1 misses; a self-hosted callback server; an inward stage that uses a redirect or a hostname outside the two public wildcard-DNS services.</p>
     <div class="qs">
     <pre data-q="spl">
 
-# Q4 DNS lookups for out-of-band testing domains · template — validate against your data before alerting · default 30 days
+# Q3b probe, then use: a callback domain and afterwards an internal destination at one endpoint · template — validate against your data before alerting · default 30 days
+# cost: three regex passes per web event with a query string; add a site filter on a large index
+index=* sourcetype=&lt;web_access&gt; earliest=-30d uri_query=*
+| eval q=lower(urldecode(uri_query))
+| eval probe_at=if(match(q, "(^|[^a-z0-9\-])(interact\.sh|oast\.(fun|pro|live|site|online|me)|oastify\.com|burpcollaborator\.net|dnslog\.cn)([^a-z0-9.\-]|$)"), _time, null())
+| eval inward_at=if(match(q, "=(https?://)?(169\.254\.\d{1,3}\.\d{1,3}|100\.100\.100\.200|metadata\.google\.internal|localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1\]|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})([^0-9a-z.]|$)")
+    OR match(q, "[=/.\-]((127|10)[.\-]\d{1,3}[.\-]\d{1,3}[.\-]\d{1,3}|172[.\-](1[6-9]|2\d|3[01])[.\-]\d{1,3}[.\-]\d{1,3}|192[.\-]168[.\-]\d{1,3}[.\-]\d{1,3}|169[.\-]254[.\-]\d{1,3}[.\-]\d{1,3}|100[.\-]100[.\-]100[.\-]200|0[.\-]0[.\-]0[.\-]0|7f[0-9a-f]{6}|0a[0-9a-f]{6}|a9fe[0-9a-f]{4}|c0a8[0-9a-f]{4}|ac1[0-9a-f]{5}|\-\-1)\.(nip|sslip)\.io([^0-9a-z.\-]|$)"), _time, null())
+| where isnotnull(probe_at) OR isnotnull(inward_at)
+| stats min(probe_at) as first_probe min(inward_at) as first_inward max(inward_at) as last_inward count(probe_at) as probes count(inward_at) as inward values(eval(if(isnotnull(probe_at), src, null()))) as probe_clients values(eval(if(isnotnull(inward_at), src, null()))) as inward_clients values(status) as statuses by site uri_path
+| where last_inward&gt;first_probe
+| sort - last_inward
+| convert ctime(first_probe) ctime(first_inward) ctime(last_inward)
+
+</pre>
+    <pre data-q="esql">
+
+// Q3b probe, then use: a callback domain and afterwards an internal destination at one endpoint · template — validate against your data before alerting · default 30 days
+// cost: three regex passes per web event with a query string; narrow FROM to your web data streams. URL_DECODE needs Elastic 9.2 or later
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 30 days AND http.request.method IS NOT NULL AND url.query IS NOT NULL
+| EVAL q = TO_LOWER(URL_DECODE(url.query))
+| EVAL probe_at = CASE(q RLIKE """(.*[^a-z0-9\-])?(interact\.sh|oast\.(fun|pro|live|site|online|me)|oastify\.com|burpcollaborator\.net|dnslog\.cn)([^a-z0-9.\-].*)?""", @timestamp)
+| EVAL inward_at = CASE(q RLIKE """.*=(https?://)?(169\.254\.[0-9]{1,3}\.[0-9]{1,3}|100\.100\.100\.200|metadata\.google\.internal|localhost|127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|0\.0\.0\.0|\[::1\]|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3})([^0-9a-z.].*)?"""
+    OR q RLIKE """.*[=/.\-]((127|10)[.\-][0-9]{1,3}[.\-][0-9]{1,3}[.\-][0-9]{1,3}|172[.\-](1[6-9]|2[0-9]|3[01])[.\-][0-9]{1,3}[.\-][0-9]{1,3}|192[.\-]168[.\-][0-9]{1,3}[.\-][0-9]{1,3}|169[.\-]254[.\-][0-9]{1,3}[.\-][0-9]{1,3}|100[.\-]100[.\-]100[.\-]200|0[.\-]0[.\-]0[.\-]0|7f[0-9a-f]{6}|0a[0-9a-f]{6}|a9fe[0-9a-f]{4}|c0a8[0-9a-f]{4}|ac1[0-9a-f]{5}|\-\-1)\.(nip|sslip)\.io([^0-9a-z.\-].*)?""", @timestamp)
+| WHERE probe_at IS NOT NULL OR inward_at IS NOT NULL
+| EVAL probe_client = CASE(probe_at IS NOT NULL, source.ip), inward_client = CASE(inward_at IS NOT NULL, source.ip)
+| STATS first_probe = MIN(probe_at), first_inward = MIN(inward_at), last_inward = MAX(inward_at), probes = COUNT(probe_at), inward = COUNT(inward_at), probe_clients = VALUES(probe_client), inward_clients = VALUES(inward_client), statuses = VALUES(http.response.status_code) BY url.domain, url.path
+| WHERE last_inward &gt; first_probe
+| SORT last_inward DESC
+
+</pre>
+    </div>
+
+    <p><b>Q4 · DNS lookups for out-of-band testing domains and internal wildcard-DNS names.</b> <b>Detects:</b> one of your hosts resolving one of those domains, or a <span class="v">nip.io</span> or <span class="v">sslip.io</span> name with an internal address written in it. From a server, the first means something on it acted on supplied input: blind SSRF, or another injection class that uses the same callbacks. The second means the server was handed a name for its own inside and went to resolve it. <b>Needs:</b> DNS query logs that keep the client address. Logs taken upstream of the resolver show the resolver as the client. <b>Read:</b> the client is the host that did the lookup, and <code>kinds</code> says what it looked up: <code>callback</code> (Interactsh, Collaborator, DNS loggers) is the strong class from a server, <code>capture_or_tunnel</code> is also everyday developer tooling, <code>wildcard_dns_internal</code> is the internal-address name. The callback subdomain is unique per test, so match it against the Q3 requests to find the endpoint. <b>False positives:</b> testers' and developers' workstations, sandboxes and mail or URL scanners that open links. <b>Note:</b> the KQL line relies on <code>dns.question.registered_domain</code>, which can differ for domains on the public suffix list; the ES|QL query matches on the full name instead.</p>
+    <div class="qs">
+    <pre data-q="spl">
+
+# Q4 DNS lookups for out-of-band testing domains and internal wildcard-DNS names · template — validate against your data before alerting · default 30 days
 # cost: light when the DNS sourcetype is narrow. To keep servers only, add: | where cidrmatch("&lt;web_tier_cidr&gt;", src)
 index=* sourcetype=&lt;dns&gt; earliest=-30d
 | eval name=lower(mvindex(query, 0))
-| regex name="(^|\.)(interact\.sh|oast\.(fun|pro|live|site|online|me)|oastify\.com|burpcollaborator\.net|webhook\.site|requestbin\.com|pipedream\.net|dnslog\.cn|ngrok\.io|ngrok-free\.app|requestrepo\.com)\.?$"
-| stats count as lookups dc(name) as names min(_time) as first max(_time) as last by src
+| eval kind=case(
+    match(name, "(^|\.)(interact\.sh|oast\.(fun|pro|live|site|online|me)|oastify\.com|burpcollaborator\.net|dnslog\.cn)\.?$"), "callback",
+    match(name, "(^|\.)(webhook\.site|requestbin\.com|pipedream\.net|ngrok\.io|ngrok-free\.app|requestrepo\.com)\.?$"), "capture_or_tunnel",
+    match(name, "(^|[.\-])((127|10)[.\-]\d{1,3}[.\-]\d{1,3}[.\-]\d{1,3}|172[.\-](1[6-9]|2\d|3[01])[.\-]\d{1,3}[.\-]\d{1,3}|192[.\-]168[.\-]\d{1,3}[.\-]\d{1,3}|169[.\-]254[.\-]\d{1,3}[.\-]\d{1,3}|100[.\-]100[.\-]100[.\-]200|0[.\-]0[.\-]0[.\-]0|7f[0-9a-f]{6}|0a[0-9a-f]{6}|a9fe[0-9a-f]{4}|c0a8[0-9a-f]{4}|ac1[0-9a-f]{5}|\-\-1)\.(nip|sslip)\.io\.?$"), "wildcard_dns_internal")
+| where isnotnull(kind)
+| stats count as lookups dc(name) as names values(kind) as kinds min(_time) as first max(_time) as last by src
 | sort - lookups
 | convert ctime(first) ctime(last)
 
 </pre>
     <pre data-q="esql">
 
-// Q4 DNS lookups for out-of-band testing domains · template — validate against your data before alerting · default 30 days
+// Q4 DNS lookups for out-of-band testing domains and internal wildcard-DNS names · template — validate against your data before alerting · default 30 days
 // cost: light. To keep servers only, add: | WHERE CIDR_MATCH(source.ip, "&lt;web_tier_cidr&gt;")
-// KQL (Discover): dns.question.registered_domain : ("interact.sh" or "oast.fun" or "oast.pro" or "oast.live" or "oast.site" or "oast.online" or "oast.me" or "oastify.com" or "burpcollaborator.net" or "webhook.site" or "requestbin.com" or "pipedream.net" or "dnslog.cn" or "ngrok.io" or "ngrok-free.app" or "requestrepo.com")
+// KQL (Discover), testing domains only: dns.question.registered_domain : ("interact.sh" or "oast.fun" or "oast.pro" or "oast.live" or "oast.site" or "oast.online" or "oast.me" or "oastify.com" or "burpcollaborator.net" or "webhook.site" or "requestbin.com" or "pipedream.net" or "dnslog.cn" or "ngrok.io" or "ngrok-free.app" or "requestrepo.com")
 FROM logs-*
 | WHERE @timestamp &gt; NOW() - 30 days AND dns.question.name IS NOT NULL
 | EVAL name = TO_LOWER(dns.question.name)
-| WHERE name RLIKE """(.*\.)?(interact\.sh|oast\.(fun|pro|live|site|online|me)|oastify\.com|burpcollaborator\.net|webhook\.site|requestbin\.com|pipedream\.net|dnslog\.cn|ngrok\.io|ngrok-free\.app|requestrepo\.com)\.?"""
-| STATS lookups = COUNT(*), names = COUNT_DISTINCT(name), first = MIN(@timestamp), last = MAX(@timestamp) BY host.name, source.ip
+| EVAL kind = CASE(
+    name RLIKE """(.*\.)?(interact\.sh|oast\.(fun|pro|live|site|online|me)|oastify\.com|burpcollaborator\.net|dnslog\.cn)\.?""", "callback",
+    name RLIKE """(.*\.)?(webhook\.site|requestbin\.com|pipedream\.net|ngrok\.io|ngrok-free\.app|requestrepo\.com)\.?""", "capture_or_tunnel",
+    name RLIKE """(.*[.\-])?((127|10)[.\-][0-9]{1,3}[.\-][0-9]{1,3}[.\-][0-9]{1,3}|172[.\-](1[6-9]|2[0-9]|3[01])[.\-][0-9]{1,3}[.\-][0-9]{1,3}|192[.\-]168[.\-][0-9]{1,3}[.\-][0-9]{1,3}|169[.\-]254[.\-][0-9]{1,3}[.\-][0-9]{1,3}|100[.\-]100[.\-]100[.\-]200|0[.\-]0[.\-]0[.\-]0|7f[0-9a-f]{6}|0a[0-9a-f]{6}|a9fe[0-9a-f]{4}|c0a8[0-9a-f]{4}|ac1[0-9a-f]{5}|\-\-1)\.(nip|sslip)\.io\.?""", "wildcard_dns_internal")
+| WHERE kind IS NOT NULL
+| STATS lookups = COUNT(*), names = COUNT_DISTINCT(name), kinds = VALUES(kind), first = MIN(@timestamp), last = MAX(@timestamp) BY host.name, source.ip
 | SORT lookups DESC
 
 </pre>
@@ -620,6 +682,7 @@ FROM logs-*
       <li><span class="d">Nov 16, 2026</span><span>Brief: the playbook Amazon's decoys captured from agents hunting exposed AI gateways includes SSRF to cloud metadata</span></li>
       <li><span class="d">Nov 20, 2026</span><span>This card issued</span></li>
       <li><span class="d">Nov 21, 2026</span><span>This card re-issued: steps for validating an outside scanner's results and a web application scanning row added</span></li>
+      <li><span class="d">Dec 9, 2026</span><span>This card re-issued: a guide to what callback and wildcard-DNS domains mean, wildcard-DNS hostnames (<span class="v">nip.io</span>, <span class="v">sslip.io</span>) added to Q2 and Q4, and Q3b added for an endpoint tested with a callback domain and afterwards pointed inward. The coverage table is unchanged and still as of Nov 21</span></li>
     </ul>
 
     <h2>Sources</h2>
@@ -648,6 +711,7 @@ FROM logs-*
       <a href="https://blog.qualys.com/product-tech/2022/12/01/out-of-band-detections-using-qualys-periscope">Qualys — out-of-band detections using Periscope</a> ·
       <a href="https://portswigger.net/burp/documentation/desktop/testing-workflow/vulnerabilities/ssrf/testing-for-blind-ssrf">PortSwigger — testing for blind SSRF</a> ·
       <a href="https://www.blacklanternsecurity.com/bbot/Stable/modules/list_of_modules/">Black Lantern Security — BBOT module list</a> ·
+      <a href="https://nip.io/">nip.io — wildcard DNS for any IP address</a> ·
       <a href="/?q=SSRF">Cutsign — SSRF (all stories)</a>
     </p>
   </div>
@@ -664,7 +728,7 @@ FROM logs-*
 // detection guidance stored for the matching stories. New guidance the pipeline extracts
 // appears here without re-issuing the card; published content supersedes inferred queries.
 (async () => {
-  const AS_OF = '2026-11-21', QUERY = 'SSRF';
+  const AS_OF = '2026-12-09', QUERY = 'SSRF';
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let stories = [];
   try {
