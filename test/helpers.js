@@ -130,7 +130,7 @@ export function installFakeBatch(responder) {
     async results(id) {
       const req = fake.batches.get(id);
       const result = fake.fail
-        ? { type: 'errored', error: { type: String(fake.fail).split(':')[0], message: String(fake.fail).split(':').slice(1).join(':').trim() } }
+        ? { type: 'errored', error: { type: 'error', request_id: null, error: { type: String(fake.fail).split(':')[0], message: String(fake.fail).split(':').slice(1).join(':').trim() } } } // the API's shape: the reason is one level down
         : { type: 'succeeded', message: { model: req.params.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(responder(req.params.messages[0].content, req)) }], usage: { input_tokens: 1000, output_tokens: 500 } } };
       return (async function* () { yield { custom_id: req.custom_id, result }; })();
     },

@@ -12,7 +12,7 @@ import { CARDS, cardIndex, aiCard, publishedRows } from '../lib/cards.js';
 import { RECHECK_MS } from '../lib/coverage.js';
 import { installFakeLLM, installFakeBatch, captureOutputs } from './helpers.js';
 import { collectJobs } from '../lib/jobs.js';
-import { _resetBatchMode } from '../lib/batchmode.js';
+import { _resetBatchMode, batchGrammarless } from '../lib/batchmode.js';
 
 // The draft-loop tests below predate auto-publishing and read the loop with it off; the
 // publishing tests at the end turn it on explicitly.
@@ -1190,6 +1190,63 @@ test('batched: an answer the API could not give is finished by one live call; an
   v.store.listJobs = async () => { throw new Error('relation "llm_jobs" does not exist'); };
   const cv = await hypeSweep(v.store, { run: v.run, fetchImpl: v.kevFetch, now });
   assert.equal(cv.drafted, 1, JSON.stringify(cv)); assert.equal(cv.submitted, 0); assert.equal(v.calls.length, 1);
+});
+
+test('batched: a schema the batch could not compile is submitted without the grammar from then on; the API\'s reason is recorded and said once', async (t) => {
+  const { out, store, run, kevFetch, calls, hot } = await batched(t);
+  const fake = installFakeBatch(() => DRAFT);
+  const now = Date.parse('2026-10-16T13:00:00Z');
+  const GRAMMAR = 'invalid_request_error: The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas';
+  assert.equal(await batchGrammarless(store, 'card_draft'), false, 'no job yet: the grammar is tried');
+  await hypeSweep(store, { run, fetchImpl: kevFetch, now });
+  assert.ok(fake.submitted[0].params.output_config.format, 'the first submission carries the compiled schema');
+  assert.ok(!store._tables.llm_jobs[0].payload.grammarless);
+  // the answer comes back as the API's error: redone live (which falls back by itself), the reason kept and said
+  fake.fail = GRAMMAR;
+  const j = await collectJobs(store, { fetchImpl: kevFetch, now: now + 3600_000 });
+  assert.equal(j.live, 1, JSON.stringify(j)); assert.equal(j.api_errors, 1); assert.equal(calls.length, 1);
+  assert.equal(store._tables.llm_jobs[0].outcome, `live: ${GRAMMAR}`);
+  const said = out.discord.filter((l) => l.includes('came back as an API error'));
+  assert.equal(said.length, 1, out.discord.join('\n')); assert.match(said[0], /1 batched answer came back .*card draft: invalid_request_error: The compiled grammar is too large/);
+  // from then on this schema goes without the grammar, the schema as text in the system prompt; others are untouched
+  assert.equal(await batchGrammarless(store, 'card_draft'), true);
+  assert.equal(await batchGrammarless(store, 'card_draft_ics'), false, 'another schema is judged by its own jobs');
+  assert.equal(await batchGrammarless(store, 'proposal'), false);
+  fake.fail = null;
+  store._tables.behaviors.push({ id: 'b1', story_id: hot.id, attack_technique: 'T1190', pattern_kind: 'other', vendor_stated: true });
+  const c = await hypeSweep(store, { run, fetchImpl: kevFetch, now: now + 2 * 3600_000 });
+  assert.equal(c.submitted, 1, JSON.stringify(c));
+  const p = fake.submitted[1].params;
+  assert.ok(!p.output_config.format, 'no compiled schema'); assert.equal(p.output_config.effort, 'low');
+  assert.match(p.system[0].text, /validates against this JSON Schema:\n\{/); assert.equal(p.system[0].cache_control.type, 'ephemeral');
+  assert.equal(store._tables.llm_jobs[1].payload.grammarless, true);
+  // and the batch answers: the revision lands at the batch price with no live call
+  const j2 = await collectJobs(store, { fetchImpl: kevFetch, now: now + 3 * 3600_000 });
+  assert.equal(j2.landed, 1, JSON.stringify(j2)); assert.equal(j2.live, 0); assert.ok(!j2.api_errors); assert.equal(calls.length, 1, 'no second live call');
+  assert.deepEqual((await store.listCardDrafts()).sort((a, b) => a.version - b.version).map((x) => [x.version, x.status]), [[1, 'superseded'], [2, 'promoted']]);
+  assert.equal(out.discord.filter((l) => l.includes('came back as an API error')).length, 1, 'nothing more to say');
+  // the job that landed says nothing of a grammar, and the schema still goes without it
+  assert.equal(store._tables.llm_jobs[1].outcome, null);
+  assert.equal(await batchGrammarless(store, 'card_draft'), true);
+  store._tables.behaviors.push({ id: 'b2', story_id: hot.id, attack_technique: 'T1059', pattern_kind: 'other', vendor_stated: true });
+  await hypeSweep(store, { run, fetchImpl: kevFetch, now: now + 4 * 3600_000 });
+  assert.equal(fake.submitted.length, 3); assert.ok(!fake.submitted[2].params.output_config.format);
+
+  // an errored answer nobody waits for any more is abandoned, and the reason still stays on its row
+  const w = await world();
+  const fake2 = installFakeBatch(() => DRAFT);
+  await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now });
+  await collectJobs(w.store, { fetchImpl: w.kevFetch, now: now + 3600_000 });
+  const [row] = await w.store.listCardDrafts();
+  w.store._tables.behaviors.push({ id: 'b1', story_id: w.hot.id, attack_technique: 'T1190', pattern_kind: 'other', vendor_stated: true });
+  await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now: now + 2 * 3600_000 });
+  assert.ok(fake2.submitted[1].params.output_config.format, 'this world has seen no grammar error');
+  await w.store.updateCardDraft(row.id, { status: 'dismissed' });
+  fake2.fail = GRAMMAR;
+  const j3 = await collectJobs(w.store, { fetchImpl: w.kevFetch, now: now + 3 * 3600_000 });
+  assert.equal(j3.abandoned, 1, JSON.stringify(j3)); assert.equal(j3.api_errors, 1); assert.equal(w.calls.length, 0);
+  assert.match(w.store._tables.llm_jobs[1].outcome, /^the version this revises is no longer the head \(batch: invalid_request_error: The compiled grammar is too large/);
+  assert.equal(await batchGrammarless(w.store, 'card_draft'), true);
 });
 
 test('batched: a failed card draft gets its live call inside the tick\'s own deadline; one that failed two days ago is closed without a call; a retrieve that throws cancels nothing', async (t) => {

@@ -41,8 +41,13 @@ test('batch: collecting maps a running batch, a succeeded answer, an error, an e
   assert.equal(costOf('claude-haiku-5-5-latest', { input_tokens: 1000, output_tokens: 500 }), costOf('claude-haiku-5-5', { input_tokens: 1000, output_tokens: 500 }));
   assert.equal(costOf('some-other-model', { input_tokens: 1000, output_tokens: 500 }), 0.014, 'an unknown family is priced at the Opus row');
   assert.equal(got.cost, 0.007, 'half of the live price');
-  out = [{ custom_id: 'c', result: { type: 'errored', error: { type: 'invalid_request', message: 'The compiled grammar is too large' } } }];
-  assert.deepEqual(await collectStructured(job), { status: 'failed', error: 'invalid_request: The compiled grammar is too large' });
+  // the API's errored result wraps its error response: { type: 'error', error: { type, message } }
+  out = [{ custom_id: 'c', result: { type: 'errored', error: { type: 'error', request_id: null, error: { type: 'invalid_request_error', message: 'The compiled grammar is too large' } } } }];
+  assert.deepEqual(await collectStructured(job), { status: 'failed', api: true, error: 'invalid_request_error: The compiled grammar is too large' });
+  out = [{ custom_id: 'c', result: { type: 'errored', error: { type: 'invalid_request', message: 'flat, as an older reading had it' } } }];
+  assert.equal((await collectStructured(job)).error, 'invalid_request: flat, as an older reading had it');
+  out = [{ custom_id: 'c', result: { type: 'errored', error: { type: 'error' } } }];
+  assert.equal((await collectStructured(job)).error, 'error: no message');
   out = [{ custom_id: 'c', result: { type: 'expired' } }];
   assert.equal((await collectStructured(job)).error, 'expired');
   out = [{ custom_id: 'c', result: ok({ stop_reason: 'refusal', stop_details: { category: 'cyber' } }) }];
