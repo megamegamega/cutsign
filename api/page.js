@@ -9,7 +9,7 @@
 import { supabaseStore } from '../lib/db.js';
 import { withSiteLog } from '../lib/sitelog.js';
 import { buildDigestData, renderHtml, exposureBox, defang, dedupeEvents } from '../lib/render.js';
-import { CARDS, CARD_PARTS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor } from '../lib/cards.js';
+import { CARDS, CARD_PARTS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor, replacedBy } from '../lib/cards.js';
 import { LOG_SOURCE_KEYS, logSourceKeys } from '../lib/logsources.js';
 import { briefDays } from '../lib/days.js';
 import { isIcsStory } from '../lib/ics.js';
@@ -598,6 +598,9 @@ async function render(req, res) {
     if (req.query.view === 'card') {
       const slug = String(req.query.slug || '').toLowerCase();
       const row = aiRows.find((r) => r.promoted_slug === slug) || null;
+      // a hand-written card on the same story replaces the pipeline's: the old address keeps working
+      const hand = row ? replacedBy(row) : null;
+      if (hand) { res.setHeader('Location', `/cards/${hand.slug}.html`); return res.status(302).send(''); }
       if (!row) return res.status(404).send(doc('Cutsign — card', '', '<div class="w"><p class="s">No such card. <a href="/?view=cards">All cards</a></p></div>', 'Cutsign'));
       const tabsCard = '<nav class="tabs"><a href="/?view=analyst">Analyst</a><a href="/?view=ciso">CISO</a><a href="/?view=agent">Agent</a><a href="/?view=iocs">IoCs</a><a href="/?view=exposure">Exposure</a><a href="/actions">Response</a><a href="/?view=actors">Actors</a><a href="/?view=ics">ICS</a><a href="/?view=pqc">PQC</a><a href="/?view=cards">Cards</a></nav>';
       res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=600');

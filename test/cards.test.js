@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { CARDS, STATUSES, cardByStory, cardForStory, cardByCve, activeCards, archiveCandidates, cardIndex, makeIndex, slugFor, aiCard, publishedRows, PUBLISHED_MAX, ARCHIVED_MAX, SHORT_COLUMNS, reissueDraftFor } from "../lib/cards.js";
+import { CARDS, STATUSES, cardByStory, cardForStory, cardByCve, activeCards, archiveCandidates, cardIndex, makeIndex, replacedBy, slugFor, aiCard, publishedRows, PUBLISHED_MAX, ARCHIVED_MAX, SHORT_COLUMNS, reissueDraftFor } from "../lib/cards.js";
 import { memoryStore } from '../lib/store-memory.js';
 import { ESQL_ALLOW } from '../lib/lint.js';
 
@@ -273,3 +273,22 @@ test('a story finds a card by CVE only through the CVEs it is about: one it list
   assert.equal(idx.cardForStory({ id: 'd', updates_story_id: 'carded', cves: [], title: 'A follow-up' })?.slug, 'nemesiis-2026', 'the update chain is read as before');
 });
 
+
+test('a hand-written card replaces the pipeline\'s published card on the same story: one card on the pages, the old address redirects (2026-12-09)', () => {
+  const hand = CARDS.find((c) => c.slug === 'nemesiis-2026');
+  const row = { id: 'ai-1', status: 'promoted', promoted_slug: 'nemesiis-unauthenticated-rce-in-iis-2026', title: 'NemesIIS', created_at: '2026-12-09T18:49:14Z', thread_ids: [hand.story_ids[0]], draft: { cves: ['CVE-2026-142748'] } };
+  const other = { ...row, id: 'ai-2', promoted_slug: 'something-else-2026', thread_ids: ['00000000-0000-4000-8000-000000000001'], draft: { cves: ['CVE-2026-999999'] } };
+  assert.equal(replacedBy(row).slug, 'nemesiis-2026');
+  assert.equal(replacedBy(other), null);
+  assert.equal(replacedBy({ ...row, thread_ids: null }), null);
+  const idx = cardIndex([row, other]);
+  assert.ok(!idx.cards.some((c) => c.slug === row.promoted_slug), 'the replaced AI card is not listed');
+  assert.ok(idx.cards.some((c) => c.slug === 'something-else-2026'), 'an AI card on another story stays');
+  assert.equal(idx.cardForStory({ id: hand.story_ids[0] }).slug, 'nemesiis-2026', 'the story links the hand card');
+  assert.equal(idx.cardForStory({ id: 'tomorrow', updates_story_id: hand.story_ids[0] }).slug, 'nemesiis-2026');
+  // the page handler sends the AI card's address to the hand card before rendering the row
+  const page = readFileSync(new URL('../api/page.js', import.meta.url), 'utf8');
+  const view = page.slice(page.indexOf("if (req.query.view === 'card') {"));
+  assert.ok(view.indexOf('replacedBy(row)') > 0 && view.indexOf('replacedBy(row)') < view.indexOf('res.status(200)'), 'redirect comes before the card is rendered');
+  assert.match(view.slice(0, view.indexOf('res.status(200)')), /Location', `\/cards\/\$\{hand\.slug\}\.html`/);
+});

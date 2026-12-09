@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>NemesIIS ASP.NET code execution on IIS — Cutsign verdict card</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one verdict card — lane banner up top, then exposure/action columns that stack on phones. */
+:root{
+  --bg:#f4f5f3; --panel:#ffffff; --ink:#1c2024; --mut:#5c6670; --line:#d9dde0;
+  --lane:#9a3232; --lane-bg:#fbe9e9; --ok:#2e6e3e; --bad:#a33232; --mono-bg:#eef0ee;
+  --disp:'Libre Franklin',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#15181b; --panel:#1d2126; --ink:#e8eaec; --mut:#9aa4ad; --line:#333a41;
+  --lane:#e08a8a; --lane-bg:#2b1a1a; --ok:#7dc48e; --bad:#e08a8a; --mono-bg:#23282d; color-scheme:dark;
+}}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--disp);margin:0;
+  padding:20px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+.top{max-width:880px;margin:0 auto 12px;display:flex;align-items:center;gap:16px;font:600 12px var(--mono)}
+.top a{color:var(--mut);text-decoration:none}
+.top a:hover{color:var(--ink)}
+.top .pdf{margin-left:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:600 12px var(--mono);padding:6px 12px;cursor:pointer}
+.top .pdf:hover{border-color:var(--lane)}
+.since{max-width:880px;margin:0 auto 12px;background:var(--lane-bg);border:1px solid var(--line);border-left:3px solid var(--lane);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13px}
+.since ul{margin:4px 0 0;padding-left:18px}
+.card{max-width:880px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lane{background:var(--lane-bg);border-bottom:1px solid var(--line);padding:14px 22px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline}
+.lane .tag{font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--lane);border:1.5px solid var(--lane);border-radius:4px;padding:5px 9px}
+.lane .asof{font:400 12px var(--mono);color:var(--mut);margin-left:auto}
+.inner{padding:20px 22px}
+h1{font:800 26px/1.15 var(--disp);margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 14px;font-size:14px}
+.cl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.cl a,.cl span{font:600 11.5px var(--mono);border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--ink);text-decoration:none}
+.cl a:hover{border-color:var(--lane)}
+.cl span{color:var(--mut);border-style:dashed}
+.verdict{font-size:16.5px;line-height:1.5;border-left:3px solid var(--lane);padding:2px 0 2px 14px;margin:0 0 22px}
+.verdict b{font-weight:800}
+h2{font:800 12px/1 var(--disp);letter-spacing:.11em;text-transform:uppercase;color:var(--mut);border-top:1px solid var(--line);padding-top:16px;margin:22px 0 10px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cols>div{min-width:0}
+@media (max-width:620px){.cols{grid-template-columns:1fr}
+  /* a phone share-sheet PDF snapshots the screen layout, not the print one: no card outline or gutter to show */
+  body{background:var(--panel)} .card{border:none;border-radius:0}}
+ul{margin:6px 0;padding-left:20px}
+li{margin:5px 0}
+.ok{color:var(--ok);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+code,.v{font:13px var(--mono);background:var(--mono-bg);border-radius:4px;padding:1px 6px;white-space:nowrap}
+pre{font:12px/1.5 var(--mono);background:var(--mono-bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow-x:auto;margin:6px 0 10px;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{border-top:1px solid var(--line);padding:7px 10px 7px 0;text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);border-top:none}
+.tl{list-style:none;padding:0;margin:6px 0}
+.tl li{display:flex;gap:12px;margin:7px 0}
+.tl .d{font:600 12.5px var(--mono);color:var(--mut);flex:0 0 86px;padding-top:1px}
+.src{font-size:13px;color:var(--mut)}
+.src a{color:inherit}
+.foot{border-top:1px solid var(--line);padding:12px 22px;font:400 11.5px var(--mono);color:var(--mut);display:flex;flex-wrap:wrap;gap:6px 16px}
+a{color:var(--ink)}
+.num{font-variant-numeric:tabular-nums}
+@media print{
+  @page{margin:0} /* the full bleed the comment below assumes: phones have no "Margins: None" control */
+  /* PDFs are always dark, whatever theme the page is viewed in; print-color-adjust keeps
+     the browser from stripping the backgrounds. Margins "None" + headers off = full bleed. */
+  :root{--bg:#15181b;--panel:#1d2126;--ink:#e8eaec;--mut:#9aa4ad;--line:#333a41;--lane:#e08a8a;--lane-bg:#2b1a1a;--ok:#7dc48e;--bad:#e08a8a;--mono-bg:#23282d}
+  html,body{background:var(--bg)!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  body{padding:0;font-size:12.5px}
+  .top,.cl{display:none}
+  .since{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .card{border:none;max-width:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  a{text-decoration:none;color:inherit}
+  tr,li,pre{break-inside:avoid}
+  h2{break-after:avoid}
+}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <a href="/?view=cards">← Verdict cards</a>
+  <a href="/">Cutsign</a>
+  <button class="pdf" onclick="window.print()">Print / save PDF</button>
+</div>
+
+<div id="since" class="since" hidden></div>
+
+<div class="card">
+  <div class="lane">
+    <span class="tag">Patch now + hunt</span>
+    <span class="tag">Exploited in the wild</span>
+    <span class="tag">CISA KEV · federal due Dec 12</span>
+    <span class="tag">Exploit public</span>
+    <span class="tag" style="color:var(--mut);border-color:var(--mut)">Fix: Dec 8 .NET Framework updates · restart required</span>
+    <span class="asof">as of 2026-12-09</span>
+  </div>
+  <div class="inner">
+    <h1>NemesIIS: code execution without a login in ASP.NET on IIS</h1>
+    <p class="sub"><span class="v">CVE-2026-142748</span> is a code-injection flaw (CWE-94, CVSS 9.8) in the part of ASP.NET on .NET Framework that compiles pages on the server. One crafted HTTP request, with no login, runs code as the account of the web application. Microsoft fixed it on December 8 in the .NET Framework security updates; the fix needs a restart. The finder (Searchlight Cyber) and VulnCheck have published the full method, and exploitation began within a day: Huntress, Blackpoint, VulnCheck, watchTowr and Previdian all report it, and CISA added the flaw to its Known Exploited Vulnerabilities catalog on December 9. ASP.NET Core and .NET 5 and later are not affected.</p>
+
+    <div class="cl">
+      <span>On Cutsign:</span>
+      <a href="/?d=2026-12-09&view=analyst#s-04bdbda8">NemesIIS story 12-09</a>
+      <a href="/?q=CVE-2026-142748">news &amp; updates (live)</a>
+      <a href="/?d=2026-12-09&view=analyst#s-7a1534f9">separate flaw, same week: IIS2Bleed story</a>
+    </div>
+
+    <p class="verdict"><b>Verdict: an emergency patch and a hunt on the same day — a server that was reachable and unpatched since December 8 is checked for compromise, not only updated.</b> The flaw is in the platform, so every site on a vulnerable server is in scope, including products that ship on it. The request needs no credentials, the exploit is public, and five firms report attacks, some of which ended in remote-access tools, coin miners, privilege-escalation tools and searches for stored secrets. Patching closes the door and does nothing about what already ran: ASP.NET machine keys and any secret the application account can read stay valid after the update, so a confirmed hit means rotating them. Status codes do not tell success from failure (Huntress, Blackpoint).</p>
+
+    <h2>30-second read</h2>
+    <p>ASP.NET turns a page into program code the first time it is requested and writes the page's file name into that code. The name comes from the request path and is not escaped, so certain Unicode characters in the path end the line and add the sender's own code, which is then compiled and run. Two more details carry the request that far: a path longer than 259 characters skips the framework's check for suspicious paths when legacy path handling is on, and a stock <code>.aspx</code> file in the Windows component store has no language declaration, so it compiles as VB.NET (Searchlight, VulnCheck, Huntress). Legacy path handling is on for a default <code>web.config</code> and for any application that targets a framework older than 4.6.2, whatever version is installed. The code runs as the application pool's account: SYSTEM on Exchange and Network Service on WSUS in the finder's demonstrations.</p>
+
+    <h2>Fixed versions — December 8, 2026</h2>
+    <table>
+      <tr><th>.NET Framework</th><th>Windows release</th><th>Fixed at file version</th></tr>
+      <tr><td>3.5 with 4.6.2 / 4.7 / 4.7.1 / 4.7.2</td><td>Windows 10 1607, Server 2016, Server 2019</td><td><span class="v">2.0.50727.8990</span> and <span class="v">4.7.4152.0</span></td></tr>
+      <tr><td>3.5 with 4.7.2</td><td>Windows 10 1809</td><td><span class="v">2.0.50727.9077</span> and <span class="v">4.7.4152.0</span></td></tr>
+      <tr><td>3.5 with 4.8</td><td>Windows 10 1809, 21H2, 22H2; Server 2019, Server 2022</td><td><span class="v">2.0.50727.9077</span> and <span class="v">4.8.4813.0</span></td></tr>
+      <tr><td>3.5 with 4.8.1</td><td>Windows 10 21H2, 22H2; Windows 11 24H2, 25H2, 26H2; Server 2022, Server 2025</td><td><span class="v">2.0.50727.9192</span> and <span class="v">4.8.9366.0</span></td></tr>
+      <tr><td>4.8</td><td>Windows 10 1607, Server 2016</td><td><span class="v">4.8.4813.0</span></td></tr>
+      <tr><td>3.5 · 4.8.1</td><td>Windows 11 26H1</td><td><span class="v">2.0.50727.9192</span> · <span class="v">4.8.9366.0</span></td></tr>
+    </table>
+    <p class="src">File versions as listed in the CVE record on Dec 9. The update (KB) number differs per Windows release, and Microsoft's Security Update Guide lists a later build for some rows: check the installed build against the guide, after the restart. <b>Windows Server 2012 and 2012 R2 are not in Microsoft's list</b>, while the finder says vulnerable installations go back to Server 2012: treat those as exposed with no listed fix until Microsoft says otherwise.</p>
+
+    <h2>Interim mitigation — if the update cannot go on today</h2>
+    <ul>
+      <li>Take the server off the internet, or put it behind a VPN or an address allowlist. Ports 80 and 443 both count (Huntress)</li>
+      <li>Edge rules: Microsoft published custom rules for Azure WAF; Akamai and Cloudflare are reported to have rules. All of them match the known request shapes and are cover while patching, not a fix</li>
+      <li>Turn legacy path handling off, per application, in <code>web.config</code> (VulnCheck), or set the application's target framework to 4.6.2 or later (Huntress). Test first: either change can break an older application</li>
+    </ul>
+    <pre>
+&lt;appSettings&gt;
+  &lt;add key="AppContext.SetSwitch:Switch.System.IO.UseLegacyPathHandling" value="false"/&gt;
+&lt;/appSettings&gt;
+</pre>
+    <p class="src">This blocks the first step of the published chain. It is not Microsoft's remediation, and Microsoft's advisory lists no workaround.</p>
+
+    <div class="cols">
+      <div>
+        <h2>Exposed if</h2>
+        <ul>
+          <li class="bad">An IIS server hosts an ASP.NET application on .NET Framework that allows runtime compilation (the default configuration does) below the fixed build — or has the update installed and has not restarted</li>
+          <li class="bad">Legacy path handling is on: the default, and any application whose <code>httpRuntime targetFramework</code> is missing or below 4.6.2 (reported as required by Searchlight, watchTowr and Corelight)</li>
+          <li class="bad">Products on the same stack. Demonstrated by the finder: Exchange (Outlook on the web), RD Web Access, WSUS, Citrix StoreFront and the default IIS site. Named by others: SharePoint, Sitecore, Symantec Enterprise Vault. Microsoft: any third-party application or framework that uses the runtime compilation pipeline</li>
+          <li class="bad">Vendor appliances and embedded Windows devices whose management page runs on IIS and ASP.NET — patched only through the vendor</li>
+          <li class="bad">Internal servers, to anything already inside the network</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Not exposed if</h2>
+        <ul>
+          <li class="ok">The application runs on ASP.NET Core or .NET 5 and later (Microsoft)</li>
+          <li class="ok">The fixed build is installed and the server has restarted since</li>
+          <li class="ok">The server hosts no ASP.NET application on .NET Framework, or the web service (W3SVC) is stopped and disabled</li>
+          <li class="bad">Not evidence either way: a 404 or 400 answer to a crafted path. The component folder the request names differs per Windows build, so a miss can be the wrong folder on a vulnerable server (Huntress)</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>Hunt — published behaviors</h2>
+    <p class="src">From Huntress and Blackpoint, December 9. Look back to December 8.</p>
+    <ul>
+      <li><b>Web, proxy and WAF logs:</b> a request path with many <code>/.../</code> segments ahead of a <code>Windows/WinSxS/…/default.aspx</code> path, often naming the <code>aspnet_webadmin</code> component; a curly or full-width double quotation mark followed by <code>,1)</code> with a Unicode line separator; VB.NET keywords in the path</li>
+      <li>A literal question mark inside the logged path; padding-only paths of 250 to 298 characters; payload requests with no User-Agent; the same payload sent several times within a second with a different component folder each time, typically 404 then 200</li>
+      <li>Paths that fetch a file named <code>o_</code> plus six characters and <code>.txt</code>: the read-back half of a two-request loader</li>
+      <li><b>On the server:</b> the IIS worker <code>w3wp.exe</code> starting the VB compiler <code>vbc.exe</code> in pairs — two starts per compiled request, none for a rejected one (Huntress)</li>
+      <li><code>w3wp.exe</code> starting <code>cmd.exe</code> with output sent to <code>C:\Windows\TEMP\o_</code>…<code>.txt</code>, or <code>whoami.exe</code> or <code>HOSTNAME.EXE</code> directly; discovery tools beneath it (<code>ipconfig</code>, <code>tasklist</code>, <code>netstat</code>, <code>net user</code>, <code>route print</code>); a marker string beginning <code>NEMESIIS</code> in a command line</li>
+      <li><b>After the first run:</b> <code>findstr</code> across the web root or the .NET Framework <code>Config</code> folders for <code>machineKey</code>, connection strings and cloud access keys; a query of the registry key that holds auto-generated machine keys (<code>HKLM\SOFTWARE\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeys</code>); <code>certutil.exe</code> downloading a file into <code>C:\Windows\Temp</code>; new <code>.aspx</code> files in a web root</li>
+      <li><b>Tools reported so far:</b> TDGate (a Rust remote-access and tunnelling implant, delivered as <code>nw.exe</code>), NukeRAT (an open-source command-and-control framework), the XMRig coin miner, and GodPotato (a tool that raises a service account to SYSTEM), saved in one case as <code>C:\Windows\Temp\gp.exe</code></li>
+      <li><b>Network indicators, as published:</b> <code>888317[.]xyz</code> — command-and-control hostname built into the TDGate sample (Blackpoint); <code>kaquanhao.oss-cn-hongkong[.]aliyuncs[.]com</code> — cloud storage host the NukeRAT payload was fetched from (Huntress). Both firms list more in their posts</li>
+    </ul>
+
+    <h2>If a hit is confirmed — what the server's account could reach</h2>
+    <p class="src">The injected code runs as the application's account, so the loss is whatever that account can read or request. The machine-key points come from Blackpoint and Huntress. The role notes are general incident-response practice for these products, not from the NemesIIS reporting: check them against your own design.</p>
+    <table>
+      <tr><th>Server role</th><th>What is in reach</th><th>Follow-up beyond the server itself</th></tr>
+      <tr><td>Any ASP.NET application</td><td>Machine keys (validation and decryption keys), connection strings, API and cloud keys in configuration, session and authentication tickets</td><td>Rotate machine keys on every server that shares them; the update does not invalidate them, and a stolen key allows forged tickets and code execution through ViewState later. Rotate the other secrets; invalidate sessions</td></tr>
+      <tr><td>Exchange (Outlook on the web)</td><td>SYSTEM on the mail server in the finder's demonstration: mail data, the server's directory rights</td><td>Treat as a directory-level incident: check for new mailbox permissions, forwarding and transport rules, and for use of the server's machine account elsewhere</td></tr>
+      <tr><td>WSUS</td><td>Network Service on the update server: the approval database and the content clients trust</td><td>Review update approvals and content changed in the window; confirm clients only accept signed updates over TLS</td></tr>
+      <tr><td>Remote-access portals (RD Web Access, Citrix StoreFront)</td><td>The sign-in page users type passwords into; published-application configuration</td><td>Compare portal files with a known-good copy; if they changed, reset the passwords of everyone who signed in during the window</td></tr>
+      <tr><td>Certificate enrollment services (SCEP/NDES, CA web enrollment, enrollment web services — often the path device management uses to issue device certificates)</td><td>The enrollment service account, its registration-authority certificates and keys, the device-management connector's identity, the server's TLS certificate</td><td>See the list below: the question becomes which certificates were issued, not only what ran on the server</td></tr>
+      <tr><td>Vendor consoles and appliances</td><td>Stored domain-join, service-account and API credentials for the systems the product manages</td><td>Rotate what the product stores; ask the vendor for a fixed build and a statement</td></tr>
+    </table>
+    <p><b>Where the server can request certificates</b> — an enrollment server, or any server whose account may enroll on a template that lets the requester name the subject:</p>
+    <ul>
+      <li>Establish which site and application pool took the request, and whether that account could read the registration-authority keys or use the service account. Code as SYSTEM or an administrator can do both</li>
+      <li>Stop issuance first: take the enrollment endpoint offline or remove the account's enroll right on the template. New enrollments and renewals stop; certificates already issued keep working</li>
+      <li>On the certificate authority, list every certificate issued through that server, account or template since the earliest possible compromise, and compare it with the device-management system's own record of what it asked for. Revoke what does not match; if the lists cannot be reconciled, revoke the window and re-issue</li>
+      <li>Publish a new revocation list at once and check how long relying systems cache the old one</li>
+      <li>Revoke and re-issue the registration-authority certificates, reset the service account, re-register the connector, replace the TLS certificate</li>
+      <li>Hunt downstream for the certificates in use: Wi-Fi, VPN and network-access authentications, and directory logons by certificate, with serial numbers the device-management system never issued. A client-authentication certificate with a chosen subject is a logon as that identity wherever the issuing authority is trusted for it</li>
+      <li>Rebuild the server rather than clean it, and review the template (usages, who may enroll, validity period) before it returns</li>
+    </ul>
+
+    <h2>Hosts with no endpoint agent — appliances and embedded Windows</h2>
+    <p class="src">General practice, not from the NemesIIS reporting, apart from Microsoft's warning about third-party products. These hosts will not appear in an endpoint tool's process data, so the server-side hunts above cannot be run on them.</p>
+    <ul>
+      <li><b>Find them from the network:</b> web responses with a <code>Server: Microsoft-IIS</code> header, an <code>X-Powered-By: ASP.NET</code> or <code>X-AspNet-Version</code> header, or <code>.aspx</code> pages, in proxy or sensor data and in a scan of your own address ranges; the asset register for vendor appliances; a scanner's remote check rather than its authenticated one, which cannot log in to a locked device</li>
+      <li><b>Inbound:</b> the request shapes above, read from whatever sits in front — reverse proxy, load balancer, WAF, network sensor. If nothing sits in front and the device keeps no exportable web log, there is no inbound record: say so in the finding</li>
+      <li><b>Outbound:</b> these devices talk to few destinations, so a first-ever destination in firewall, proxy or DNS logs since December 8 stands out — a download, a callback, a mining pool</li>
+      <li><b>Sideways:</b> file-sharing, remote-desktop, remote-management, directory or Kerberos traffic from the device to hosts it has no reason to reach; logons by its machine or service account recorded on domain controllers</li>
+      <li><b>Contain:</b> limit the management interface to an admin network or a jump host, remove internet exposure, put edge rules in front where traffic passes an edge, and ask the vendor for a fixed image. A device on a Windows release outside Microsoft's list has no fix to wait for: isolate or retire it</li>
+      <li><b>Evidence:</b> a vendor support bundle, a disk or virtual-machine snapshot, and the network logs. Take them before the patch restart</li>
+    </ul>
+
+    <h2>Detection coverage — as of Dec 9</h2>
+    <table>
+      <tr><th>Category</th><th>Vendor</th><th>Status</th></tr>
+      <tr><td rowspan="2">Vendor</td><td><a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748">Microsoft</a></td><td><span class="ok">Fixed Dec 8</span> — .NET Framework security updates, restart required; critical, 9.8, "exploitation more likely"; no workaround listed; third-party applications that use the compilation pipeline need their own update. The advisory's own exploited field still read "No" when checked on Dec 9, after CISA's listing</td></tr>
+      <tr><td><a href="https://www.slcyber.io/research/nemesiis-writeup">Searchlight Cyber</a> · <a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck</a></td><td><span class="ok">Root cause published</span> — the finder's full write-up and VulnCheck's analysis, both with working request examples. VulnCheck gives the legacy-path-handling mitigation</td></tr>
+      <tr><td>Government</td><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a></td><td><span class="ok">Listed Dec 9</span> — federal due date Dec 12; CISA's assessment in the CVE record: exploitation active, automatable, total impact</td></tr>
+      <tr><td rowspan="2">VM scanners</td><td><a href="https://blog.qualys.com/vulnerabilities-threat-research/2026/12/08/microsoft-patch-tuesday-december-2026-security-update-review">Qualys</a> · <a href="https://www.tenable.com/plugins/search?q=cves%3A(%22CVE-2026-142748%22)">Tenable</a></td><td><span class="ok">Published</span> — Qualys QIDs <span class="v">110544</span>, <span class="v">110545</span>, <span class="v">50156</span>, <span class="v">502121</span>, <span class="v">606002</span>, <span class="v">606003</span>, <span class="v">92522</span>, <span class="v">92523</span> (from its Patch Tuesday review). Tenable plugins <span class="v">115901</span> (NemesIIS check) and <span class="v">395725</span> (the Windows 10 1607 / Server 2016 update). Check which are remote and which need a login</td></tr>
+      <tr><td><a href="https://www.rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7</a></td><td>Analysis published; its database entry states no InsightVM check yet — verify in product</td></tr>
+      <tr><td rowspan="2">EDR / endpoint</td><td>CrowdStrike · Microsoft Defender · SentinelOne</td><td><span class="bad">Nothing published</span> found on any of the three vendors' blog feeds as of Dec 9. Verify detections in product</td></tr>
+      <tr><td><a href="https://github.com/GossiTheDog/ThreatHunting/blob/master/AdvancedHuntingQueries/NemesIIS.ahq">Community hunting queries</a> · <a href="https://github.com/search?q=repo%3Aelastic%2Fdetection-rules%20NemesIIS&amp;type=code">Elastic detection rules</a></td><td><span class="ok">Published</span> — Kevin Beaumont's hunting queries (written for one vendor's advanced-hunting language; the logic carries over), and an Elastic rule named for this flaw. Sigma holds older ASP.NET rules (temporary files, compiler paths) not written for it; nothing named for it found in Sigma or in Splunk's content repository</td></tr>
+      <tr><td rowspan="2">WAF / edge / IDS</td><td><a href="https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-cve-2026-142748-upgrade-guidance-and-azure-waf-mitigations/4580359">Azure WAF</a> · <a href="https://www.akamai.com/blog/security-research/2026/dec/cve-2026-142748-unauthenticated-rce-nemesiis">Akamai</a> · Cloudflare · <a href="https://blog.talosintelligence.com/microsoft-patch-tuesday-for-december-2026/">Cisco Talos</a></td><td><span class="ok">Published</span> — Microsoft: custom rules for Azure Front Door and Application Gateway. Akamai: a post on defending against it. Cisco Talos: its Patch Tuesday post, which carries Snort rules, names the flaw — check the rule list for this CVE. Cloudflare: rules reported by BleepingComputer and Huntress, not yet found in its managed-ruleset changelog. Emerging Threats open set: nothing found</td></tr>
+      <tr><td>All WAFs</td><td>Inbound only, and only for traffic that passes the edge: a server reachable around it, or from inside, is not covered. The rules match published request shapes; a stopgap, not the patch</td></tr>
+      <tr><td>Cloud</td><td><a href="https://www.wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></td><td>Overview published</td></tr>
+      <tr><td>MSSP / IR firms</td><td><a href="https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a> · <a href="https://blackpointcyber.com/blog/nemesiis-exploitation-attempts-and-asp-net-machine-key-target/">Blackpoint</a> · <a href="https://watchtowr.com/intelligence/nemesiis-microsoft-iis-cve-2026-142748-faq/">watchTowr</a> · <a href="https://blog.previdian.com/nemesiis-cve-2026-142748-what-we-know-so-far/">Previdian</a></td><td><span class="ok">Published</span> — the firms' own telemetry, not independently verified. Huntress: more than 530 servers in about 465 organizations by Dec 9 16:37 UTC, with log and process indicators. Blackpoint: request analysis, machine-key collection, TDGate. watchTowr and Previdian: attempts against sensors</td></tr>
+      <tr><td>Community</td><td><a href="https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2026/CVE-2026-142748.yaml">Nuclei</a></td><td>Template in the main repository. Run it only against systems you own</td></tr>
+    </table>
+
+    <div class="cols">
+      <div>
+        <h2>Do now</h2>
+        <ul>
+          <li>List every IIS server and every product that runs on one, internet-facing first, both ports; add the appliances and embedded devices found from the network</li>
+          <li>Install the December 8 .NET Framework update, restart, then confirm the build. An update reported as installed with a restart pending is not a fix (Huntress)</li>
+          <li>Where that cannot happen today: remove exposure, add edge rules, turn legacy path handling off</li>
+          <li>Run the hunts below over web logs and process data back to December 8, on patched servers too</li>
+          <li>Stop the web service on servers where IIS is on and hosts nothing</li>
+          <li>Install the December Windows cumulative update as well: IIS2Bleed (CVE-2026-145705) is a separate flaw in a different component and can leak the same machine keys</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Escalation triggers</h2>
+        <ul>
+          <li>The IIS worker starts a command shell, a discovery tool or a download → incident lane. Isolate before restarting; keep the web logs, the <code>o_</code> files and the ASP.NET temporary files</li>
+          <li>A matching request reached a server that was unpatched at the time, and there is no process data for it → treat as possibly compromised; decide from outbound and sideways traffic</li>
+          <li>Any sign of machine-key or configuration reads → rotate keys and secrets on every server sharing them</li>
+          <li>The server could request certificates, push updates or collect passwords → widen to the role follow-up above</li>
+          <li>Ransomware or a named actor is tied to this flaw in reporting → raise priority for anything still unpatched</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="pubguid" hidden></div>
+
+    <h2>Inferred detections — while you wait</h2>
+    <p class="src">Huntress and Blackpoint published the behaviors; Elastic and one community author published ready-made queries. These searches put the same behaviors into generic field names. They are inferred: tune them to your data before trusting them, expect the look-alikes noted on each, and anything published above supersedes them. A hit is a reason to look, not proof of compromise.</p>
+    <p><b>Splunk (<code>index=*</code>) / Elastic ES|QL (<code>FROM logs-*</code>)</b> — CIM Web, Endpoint and Network Traffic field names for Splunk, ECS for Elastic, Sysmon names for process events; tune to your add-on or integration. Replace each <code>&lt;placeholder&gt;</code> with your own values. Whether the special characters appear raw or percent-encoded depends on the device that wrote the log.</p>
+    <div class="qs">
+    <pre data-q="spl">
+
+# 1. Web / proxy / WAF logs: three-dot traversal toward the Windows component store.
+#    Look-alikes: scanners replaying the public example. Check each dest's patch state at that time.
+
+index=* earliest=-7d@d ("/.../" OR "%2F...%2F") ("WinSxS" OR "aspnet_webadmin")
+| stats count min(_time) as first_seen max(_time) as last_seen values(status) as status values(http_method) as method by src dest
+| convert ctime(first_seen) ctime(last_seen)
+| sort - count
+
+# 2. Web logs: the read-back request of the two-request loader, and very long padded paths.
+#    Look-alikes: applications that serve their own o_*.txt files (rare); long REST paths.
+
+index=* earliest=-7d@d (uri_path="*/o_*.txt" OR uri_path="*/.../*")
+| eval path_len=len(uri_path)
+| where match(uri_path, "(?i)/o_[a-z0-9]{6}\.txt$") OR (path_len>=250 AND match(uri_path, "/\.\.\./"))
+| stats count values(status) as status values(http_user_agent) as agent by src dest uri_path
+| sort - count
+
+# 3. Process data: the IIS worker starting the VB compiler. Two starts per compiled request.
+#    Look-alikes: the first request after a deployment or an application-pool recycle.
+#    Compare the minute with query 1 for the same host.
+
+index=* earliest=-7d@d (parent_process_name="w3wp.exe" OR ParentImage="*\\w3wp.exe") (process_name="vbc.exe" OR Image="*\\vbc.exe")
+| bin _time span=1m
+| stats count as vbc_starts by host _time
+| sort - _time
+
+# 4. Process data: the IIS worker starting a shell, a discovery tool or a downloader.
+#    Look-alikes: application health checks and vendor scripts. Baseline per host.
+
+index=* earliest=-7d@d (parent_process_name="w3wp.exe" OR ParentImage="*\\w3wp.exe") (process_name IN ("cmd.exe","powershell.exe","pwsh.exe","whoami.exe","hostname.exe","ipconfig.exe","tasklist.exe","netstat.exe","net.exe","net1.exe","route.exe","findstr.exe","certutil.exe","bitsadmin.exe","reg.exe"))
+| stats count min(_time) as first_seen values(process) as command_lines by host process_name
+| convert ctime(first_seen)
+
+# 5. Any process: reads of machine keys and configuration secrets, and the published markers.
+
+index=* earliest=-7d@d ("machineKey" OR "AutoGenKeys" OR "NEMESIIS" OR "\\TEMP\\o_") (process_name="findstr.exe" OR process_name="reg.exe" OR process_name="cmd.exe")
+| stats count min(_time) as first_seen values(process) as command_lines by host user
+
+# 6. No endpoint agent: first-ever outbound destinations from a server or device since Dec 8.
+#    Run per server; a narrow outbound profile makes a new destination stand out.
+
+index=* earliest=-30d@d src IN (&lt;server-or-device-addresses&gt;) NOT dest IN (&lt;internal-ranges&gt;) action=allowed
+| stats min(_time) as first_seen count sum(bytes_out) as bytes_out by src dest dest_port
+| where first_seen >= strptime("2026-12-08", "%Y-%m-%d")
+| convert ctime(first_seen)
+| sort first_seen
+
+# 7. No endpoint agent: sideways traffic from the server or device to administrative ports.
+
+index=* earliest=-7d@d src IN (&lt;server-or-device-addresses&gt;) dest IN (&lt;internal-ranges&gt;) dest_port IN (88,135,389,445,636,3389,5985,5986) action=allowed
+| stats count dc(dest) as hosts_reached values(dest_port) as ports min(_time) as first_seen by src
+| convert ctime(first_seen)
+
+# 8. Certificate authority audit log: what was issued, by requester and template, since Dec 8.
+#    Needs CA auditing on (events 4886 request received, 4887 issued). Reconcile with the
+#    record of the system that should have asked.
+
+index=* earliest=-7d@d (EventCode=4886 OR EventCode=4887)
+| stats count min(_time) as first_seen max(_time) as last_seen values(Subject) as subjects by Requester EventCode
+| convert ctime(first_seen) ctime(last_seen)
+
+</pre>
+    <pre data-q="esql">
+
+// 1. Web / proxy / WAF logs: three-dot traversal toward the Windows component store.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND (url.original LIKE "*/.../*" OR url.original LIKE "*%2F...%2F*") AND (url.original LIKE "*WinSxS*" OR url.original LIKE "*aspnet_webadmin*")
+| STATS hits = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), status = VALUES(http.response.status_code), method = VALUES(http.request.method) BY source.ip, destination.ip
+| SORT hits DESC
+
+// 2. Web logs: the read-back request of the two-request loader, and very long padded paths.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND (url.path RLIKE ".*/[oO]_[a-zA-Z0-9]{6}\\.txt" OR (LENGTH(url.path) >= 250 AND url.path LIKE "*/.../*"))
+| STATS hits = COUNT(*), status = VALUES(http.response.status_code), agent = VALUES(user_agent.original) BY source.ip, destination.ip, url.path
+| SORT hits DESC
+
+// 3. Process data: the IIS worker starting the VB compiler, per host per minute.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND process.parent.name == "w3wp.exe" AND process.name == "vbc.exe"
+| EVAL minute = DATE_TRUNC(1 minute, @timestamp)
+| STATS vbc_starts = COUNT(*) BY host.name, minute
+| SORT minute DESC
+
+// 4. Process data: the IIS worker starting a shell, a discovery tool or a downloader.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND process.parent.name == "w3wp.exe" AND process.name IN ("cmd.exe", "powershell.exe", "pwsh.exe", "whoami.exe", "HOSTNAME.EXE", "hostname.exe", "ipconfig.exe", "tasklist.exe", "NETSTAT.EXE", "netstat.exe", "net.exe", "net1.exe", "ROUTE.EXE", "route.exe", "findstr.exe", "certutil.exe", "bitsadmin.exe", "reg.exe")
+| STATS starts = COUNT(*), first_seen = MIN(@timestamp), command_lines = VALUES(process.command_line) BY host.name, process.name
+
+// 5. Any process: reads of machine keys and configuration secrets, and the published markers.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND process.name IN ("findstr.exe", "reg.exe", "cmd.exe") AND (process.command_line LIKE "*machineKey*" OR process.command_line LIKE "*AutoGenKeys*" OR process.command_line LIKE "*NEMESIIS*" OR process.command_line LIKE "*\\\\TEMP\\\\o_*")
+| STATS hits = COUNT(*), first_seen = MIN(@timestamp), command_lines = VALUES(process.command_line) BY host.name, user.name
+
+// 6. No endpoint agent: first-ever outbound destinations from a server or device since Dec 8.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 30 days AND CIDR_MATCH(source.ip, "&lt;server-or-device-range&gt;") AND NOT CIDR_MATCH(destination.ip, "&lt;internal-range&gt;")
+| STATS first_seen = MIN(@timestamp), connections = COUNT(*), bytes_out = SUM(source.bytes) BY source.ip, destination.ip, destination.port
+| WHERE first_seen >= "2026-12-08T00:00:00Z"::datetime
+| SORT first_seen ASC
+
+// 7. No endpoint agent: sideways traffic from the server or device to administrative ports.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND CIDR_MATCH(source.ip, "&lt;server-or-device-range&gt;") AND CIDR_MATCH(destination.ip, "&lt;internal-range&gt;") AND destination.port IN (88, 135, 389, 445, 636, 3389, 5985, 5986)
+| STATS connections = COUNT(*), hosts_reached = COUNT_DISTINCT(destination.ip), ports = VALUES(destination.port), first_seen = MIN(@timestamp) BY source.ip
+
+// 8. Certificate authority audit log: what was issued, by requester, since Dec 8.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND event.code IN ("4886", "4887")
+| STATS events = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), subjects = VALUES(winlog.event_data.Subject) BY winlog.event_data.Requester, event.code
+
+</pre>
+    </div>
+
+    <h2>Timeline</h2>
+    <ul class="tl">
+      <li><span class="d">Dec 2</span><span>Searchlight Cyber, working with OpenAI, reports the flaw to Microsoft (Searchlight)</span></li>
+      <li><span class="d">Dec 8</span><span>Microsoft ships the .NET Framework updates and publishes CVE-2026-142748; VulnCheck publishes a root-cause analysis with a basic proof of concept; watchTowr and Previdian open their trackers. Microsoft's advisory recorded no exploitation at release</span></li>
+      <li><span class="d">Dec 9</span><span>Searchlight publishes its full write-up, saying exploitation had been recorded; Blackpoint dates the first attempts in its customers' environments to 05:45 US Eastern time and VulnCheck its sensor hits to about 9 AM; Huntress reports more than 530 servers in about 465 organizations by 16:37 UTC; payloads reported include TDGate, NukeRAT, XMRig and GodPotato, with searches for machine keys and cloud credentials</span></li>
+      <li><span class="d">Dec 9</span><span>CISA adds CVE-2026-142748 to the KEV catalog, federal due date Dec 12; Azure WAF custom rules are available from Microsoft; Microsoft revises the advisory (table correction only)</span></li>
+      <li><span class="d">Dec 9</span><span>This card issued</span></li>
+    </ul>
+
+    <h2>Sources</h2>
+    <p class="src">
+      <a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748">Microsoft — Security Update Guide, CVE-2026-142748</a> ·
+      <a href="https://www.cve.org/CVERecord?id=CVE-2026-142748">CVE record — CVE-2026-142748</a> ·
+      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA — KEV catalog</a> ·
+      <a href="https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-cve-2026-142748-upgrade-guidance-and-azure-waf-mitigations/4580359">Microsoft — upgrade guidance and Azure WAF rules</a> ·
+      <a href="https://www.slcyber.io/research/nemesiis-writeup">Searchlight Cyber — write-up</a> ·
+      <a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck — root-cause analysis</a> ·
+      <a href="https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress — exploitation and indicators</a> ·
+      <a href="https://blackpointcyber.com/blog/nemesiis-exploitation-attempts-and-asp-net-machine-key-target/">Blackpoint — exploitation attempts and machine keys</a> ·
+      <a href="https://watchtowr.com/intelligence/nemesiis-microsoft-iis-cve-2026-142748-faq/">watchTowr — FAQ</a> ·
+      <a href="https://blog.previdian.com/nemesiis-cve-2026-142748-what-we-know-so-far/">Previdian — what we know so far</a> ·
+      <a href="https://www.bleepingcomputer.com/news/security/nemesiis-flaw-exposes-microsoft-iis-servers-to-zero-click-attacks/">BleepingComputer — report</a> ·
+      <a href="https://thehackernews.com/2026/12/critical-microsoft-aspnet-flaw-enables.html">The Hacker News — report</a> ·
+      <a href="https://blog.qualys.com/vulnerabilities-threat-research/2026/12/08/microsoft-patch-tuesday-december-2026-security-update-review">Qualys — Patch Tuesday review</a> ·
+      <a href="https://www.rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7 — analysis</a>
+    </p>
+  </div>
+  <div class="foot">
+    <span>Public OSINT only — contains no internal data</span>
+    <span>Marcus Liberto · <a href="https://github.com/megamegamega/cutsign">source</a></span>
+    <span>Lane and triggers per CIRT triage-flow draft</span>
+    <span>Tracked story: Cutsign 12-09</span>
+  </div>
+</div>
+<script>
+// Live from the pipeline: (1) stories newer than this card's as-of date; (2) published
+// detection guidance stored for the matching stories. New guidance the pipeline extracts
+// appears here without re-issuing the card; published content supersedes inferred queries.
+(async () => {
+  const AS_OF = '2026-12-09', QUERY = 'CVE-2026-142748';
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let stories = [];
+  try {
+    const d = await (await fetch('/?q=' + encodeURIComponent(QUERY) + '&format=json')).json();
+    stories = d.stories || [];
+  } catch { return; }
+  const newer = stories.filter((s) => s.brief_date && s.brief_date > AS_OF);
+  if (newer.length) {
+    const el = document.getElementById('since');
+    el.innerHTML = '<b>Since this card</b> \u2014 verdict is as of ' + AS_OF + '; newer pipeline coverage:<ul>'
+      + newer.map((s) => '<li><a href="/?d=' + encodeURIComponent(s.brief_date) + '&view=analyst#s-' + esc(s.id.slice(0, 8)) + '">' + esc(s.brief_date) + '</a> \u2014 ' + esc(s.title) + '</li>').join('') + '</ul>';
+    el.hidden = false;
+  }
+  try {
+    const ids = new Set(stories.map((s) => s.id));
+    const days = [...new Set(stories.map((s) => s.brief_date).filter(Boolean))].sort().reverse().slice(0, 6);
+    const seen = new Set(); const out = [];
+    for (const day of days) {
+      const a = await (await fetch('/?view=agent&format=json&d=' + encodeURIComponent(day))).json();
+      for (const s of a.stories || []) {
+        if (!ids.has(s.id)) continue;
+        for (const g of s.detection_guidance || []) {
+          const k = (g.text || '').slice(0, 80);
+          if (!k || seen.has(k)) continue; seen.add(k);
+          out.push({ day, g });
+        }
+      }
+    }
+    if (!out.length) return;
+    const el = document.getElementById('pubguid');
+    el.innerHTML = '<h2>Published detection guidance \u2014 live from the pipeline (' + out.length + ')</h2>'
+      + '<p class="src">Pulled on page load from the stored stories matching \u201c' + esc(QUERY) + '\u201d. New guidance the pipeline extracts lands here without re-issuing the card; published content supersedes the inferred queries below. Query text is raw (not defanged), ready to run.</p>'
+      + out.map(({ day, g }) => '<p class="src">' + (g.publisher_tier ? 'tier ' + esc(g.publisher_tier) + ' \u00b7 ' : '') + 'as of ' + esc(day)
+        + (g.url ? ' \u00b7 <a href="' + esc(g.url) + '">source</a>' : '') + '</p><pre>' + esc(g.text || '') + '</pre>').join('');
+    el.hidden = false;
+  } catch {}
+})();
+</script>
+<script src="/cards/lifecycle.js" defer></script>
+<script src="/cards/qswitch.js" defer></script>
+</body>
+</html>
