@@ -95,7 +95,7 @@ a{color:var(--ink)}
     <span class="tag">CISA KEV · federal due Dec 12</span>
     <span class="tag">Exploit public</span>
     <span class="tag" style="color:var(--mut);border-color:var(--mut)">Fix: Dec 8 .NET Framework updates · restart required</span>
-    <span class="asof">as of 2026-12-09</span>
+    <span class="asof">as of 2026-12-09 · re-issued the same day</span>
   </div>
   <div class="inner">
     <h1>NemesIIS: code execution without a login in ASP.NET on IIS</h1>
@@ -173,11 +173,24 @@ a{color:var(--ink)}
       <li><b>Network indicators, as published:</b> <code>888317[.]xyz</code> — command-and-control hostname built into the TDGate sample (Blackpoint); <code>kaquanhao.oss-cn-hongkong[.]aliyuncs[.]com</code> — cloud storage host the NukeRAT payload was fetched from (Huntress). Both firms list more in their posts</li>
     </ul>
 
+    <h2>What process data will not show</h2>
+    <p class="src">Inferred from the published method, in which the request carries program code that runs inside the IIS worker. Blackpoint notes that the response-header checks start no process at all.</p>
+    <ul>
+      <li><b>No child process does not mean no activity.</b> Code inside the worker can read and write files, open network connections and load the PowerShell engine without starting <code>cmd.exe</code> or <code>powershell.exe</code>. A server is not cleared because the worker started nothing</li>
+      <li><b>The web log is the main record.</b> Where the code travels in the request path, each logged request shows what it did: the file it read or wrote, the host and port it tried. Copy the IIS and HTTPERR logs off the server early. Where the code travels in a request body, only an edge device that records bodies has it</li>
+      <li><b>Response size shows what left.</b> A file read comes back in the response; compare the bytes sent on a matching request with the size of the files that matter, allowing a third more for encoding</li>
+      <li><b>Many small file writes in a row are an upload built in pieces</b>, which needs no outbound connection. Look for files the worker created in writable folders and web roots, and for small marker files left by write tests</li>
+      <li><b>The output files show what the sender saw.</b> A saved <code>whoami</code> result says which account the code ran as, and whether a later attempt to raise privileges worked. One blocked tool is not the end of the attempt</li>
+      <li><b>Reachability tests come before downloads:</b> a fetch of a page on a public code-hosting site, or tries to one outside address on several ports within minutes</li>
+      <li><b>Expect more than one sender.</b> Scanners and hands-on operators hit the same server on the same day; split the log by source before building a timeline</li>
+    </ul>
+
     <h2>If a hit is confirmed — what the server's account could reach</h2>
     <p class="src">The injected code runs as the application's account, so the loss is whatever that account can read or request. The machine-key points come from Blackpoint and Huntress. The role notes are general incident-response practice for these products, not from the NemesIIS reporting: check them against your own design.</p>
     <table>
       <tr><th>Server role</th><th>What is in reach</th><th>Follow-up beyond the server itself</th></tr>
       <tr><td>Any ASP.NET application</td><td>Machine keys (validation and decryption keys), connection strings, API and cloud keys in configuration, session and authentication tickets</td><td>Rotate machine keys on every server that shares them; the update does not invalidate them, and a stolen key allows forged tickets and code execution through ViewState later. Rotate the other secrets; invalidate sessions</td></tr>
+      <tr><td>Any domain-joined server</td><td>The computer's own identity on the network: an application pool that runs as a built-in identity signs in to other systems as the computer account (Microsoft). No raised privileges are needed</td><td>Disable or reset the computer account: a ticket obtained for it can be used from elsewhere for hours. On the certificate authority, look for certificates that computer account requested (list below). Check what the directory lets that computer read, such as managed service account passwords</td></tr>
       <tr><td>Exchange (Outlook on the web)</td><td>SYSTEM on the mail server in the finder's demonstration: mail data, the server's directory rights</td><td>Treat as a directory-level incident: check for new mailbox permissions, forwarding and transport rules, and for use of the server's machine account elsewhere</td></tr>
       <tr><td>WSUS</td><td>Network Service on the update server: the approval database and the content clients trust</td><td>Review update approvals and content changed in the window; confirm clients only accept signed updates over TLS</td></tr>
       <tr><td>Remote-access portals (RD Web Access, Citrix StoreFront)</td><td>The sign-in page users type passwords into; published-application configuration</td><td>Compare portal files with a known-good copy; if they changed, reset the passwords of everyone who signed in during the window</td></tr>
@@ -186,10 +199,13 @@ a{color:var(--ink)}
     </table>
     <p><b>Where the server can request certificates</b> — an enrollment server, or any server whose account may enroll on a template that lets the requester name the subject:</p>
     <ul>
+      <li>This route needs no raised privileges. A template that computers may enroll on, that lets the requester name the subject and that allows client authentication lets any computer account ask for a certificate in a user's name: the misconfiguration published as ESC1 (SpecterOps). On the certificate authority, a request from a computer account that names a user is the sign (events 4886 received, 4887 issued)</li>
+      <li>A SCEP template for device management has to let the requester name the subject, so the enroll right is its only control. It should belong to the enrollment service account alone, not to computers</li>
       <li>Establish which site and application pool took the request, and whether that account could read the registration-authority keys or use the service account. Code as SYSTEM or an administrator can do both</li>
       <li>Stop issuance first: take the enrollment endpoint offline or remove the account's enroll right on the template. New enrollments and renewals stop; certificates already issued keep working</li>
       <li>On the certificate authority, list every certificate issued through that server, account or template since the earliest possible compromise, and compare it with the device-management system's own record of what it asked for. Revoke what does not match; if the lists cannot be reconciled, revoke the window and re-issue</li>
-      <li>Publish a new revocation list at once and check how long relying systems cache the old one</li>
+      <li>Publish a new revocation list at once. Domain controllers cache the old one until it lapses, so revocation alone is slow: clear the cache on them, and disable the named account as well. Reset its password after the revocation holds, since a certificate logon can expose the account's password hash</li>
+      <li>Isolating a certificate authority stops it publishing its revocation list. Revocation is a local change and still works, but the new list has to be carried out and published by hand. Note the current list's next-update time before isolating: when it lapses, systems that enforce the check refuse every certificate from that authority</li>
       <li>Revoke and re-issue the registration-authority certificates, reset the service account, re-register the connector, replace the TLS certificate</li>
       <li>Hunt downstream for the certificates in use: Wi-Fi, VPN and network-access authentications, and directory logons by certificate, with serial numbers the device-management system never issued. A client-authentication certificate with a chosen subject is a logon as that identity wherever the issuing authority is trusted for it</li>
       <li>Rebuild the server rather than clean it, and review the template (usages, who may enroll, validity period) before it returns</li>
@@ -242,6 +258,7 @@ a{color:var(--ink)}
           <li>A matching request reached a server that was unpatched at the time, and there is no process data for it → treat as possibly compromised; decide from outbound and sideways traffic</li>
           <li>Any sign of machine-key or configuration reads → rotate keys and secrets on every server sharing them</li>
           <li>The server could request certificates, push updates or collect passwords → widen to the role follow-up above</li>
+          <li>A certificate request from a server's computer account that names a user → identity incident: revoke, disable the named account, hunt its logons</li>
           <li>Ransomware or a named actor is tied to this flaw in reporting → raise priority for anything still unpatched</li>
         </ul>
       </div>
@@ -316,6 +333,36 @@ index=* earliest=-7d@d (EventCode=4886 OR EventCode=4887)
 | stats count min(_time) as first_seen max(_time) as last_seen values(Subject) as subjects by Requester EventCode
 | convert ctime(first_seen) ctime(last_seen)
 
+# 9. Certificate authority audit log: a computer account requesting a certificate that names a user.
+#    Look-alikes: none expected on a well-scoped template. Field names differ by add-on.
+
+index=* earliest=-7d@d (EventCode=4886 OR EventCode=4887) Requester="*$" "Principal Name="
+| stats count min(_time) as first_seen values(EventCode) as events by Requester host
+| convert ctime(first_seen)
+
+# 10. The PowerShell engine loaded inside the IIS worker (Sysmon EID 7): PowerShell with no powershell.exe.
+#     Look-alikes: products that host PowerShell in IIS, such as mail-server management endpoints.
+
+index=* earliest=-7d@d (Image="*\\w3wp.exe" OR process_name="w3wp.exe") ImageLoaded="*System.Management.Automation*"
+| stats count min(_time) as first_seen by host ImageLoaded
+| convert ctime(first_seen)
+
+# 11. Files created by the IIS worker outside its compile folder (Sysmon EID 11): uploads, markers, web shells.
+#     Look-alikes: applications that save uploads or logs. Baseline the folders per application.
+
+index=* earliest=-7d@d EventCode=11 (Image="*\\w3wp.exe" OR process_name="w3wp.exe") NOT TargetFilename="*\\Temporary ASP.NET Files\\*"
+| stats count min(_time) as first_seen by host TargetFilename
+| convert ctime(first_seen)
+| sort first_seen
+
+# 12. Reachability test: one server trying three or more ports on one outside address within ten minutes.
+#     Include blocked attempts. Look-alikes: update and licensing services.
+
+index=* earliest=-7d@d src IN (&lt;server-or-device-addresses&gt;) NOT dest IN (&lt;internal-ranges&gt;)
+| bin _time span=10m
+| stats dc(dest_port) as ports values(dest_port) as port_list values(action) as action by src dest _time
+| where ports>=3
+
 </pre>
     <pre data-q="esql">
 
@@ -373,6 +420,33 @@ FROM logs-*
 | WHERE @timestamp >= NOW() - 7 days AND event.code IN ("4886", "4887")
 | STATS events = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), subjects = VALUES(winlog.event_data.Subject) BY winlog.event_data.Requester, event.code
 
+// 9. Certificate authority audit log: a computer account requesting a certificate that names a user.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND event.code IN ("4886", "4887") AND winlog.event_data.Requester LIKE "*$" AND message LIKE "*Principal Name=*"
+| STATS hits = COUNT(*), first_seen = MIN(@timestamp), events = VALUES(event.code) BY winlog.event_data.Requester, host.name
+
+// 10. The PowerShell engine loaded inside the IIS worker (Sysmon EID 7).
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND event.code == "7" AND process.name == "w3wp.exe" AND file.path LIKE "*System.Management.Automation*"
+| STATS loads = COUNT(*), first_seen = MIN(@timestamp) BY host.name, file.path
+
+// 11. Files created by the IIS worker outside its compile folder (Sysmon EID 11).
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND event.code == "11" AND process.name == "w3wp.exe" AND NOT file.path LIKE "*\\\\Temporary ASP.NET Files\\\\*"
+| STATS writes = COUNT(*), first_seen = MIN(@timestamp) BY host.name, file.path
+| SORT first_seen ASC
+
+// 12. Reachability test: one server trying three or more ports on one outside address within ten minutes.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days AND CIDR_MATCH(source.ip, "&lt;server-or-device-range&gt;") AND NOT CIDR_MATCH(destination.ip, "&lt;internal-range&gt;")
+| EVAL window = DATE_TRUNC(10 minutes, @timestamp)
+| STATS ports = COUNT_DISTINCT(destination.port), port_list = VALUES(destination.port), action = VALUES(event.action) BY source.ip, destination.ip, window
+| WHERE ports >= 3
+
 </pre>
     </div>
 
@@ -382,7 +456,7 @@ FROM logs-*
       <li><span class="d">Dec 8</span><span>Microsoft ships the .NET Framework updates and publishes CVE-2026-142748; VulnCheck publishes a root-cause analysis with a basic proof of concept; watchTowr and Previdian open their trackers. Microsoft's advisory recorded no exploitation at release</span></li>
       <li><span class="d">Dec 9</span><span>Searchlight publishes its full write-up, saying exploitation had been recorded; Blackpoint dates the first attempts in its customers' environments to 05:45 US Eastern time and VulnCheck its sensor hits to about 9 AM; Huntress reports more than 530 servers in about 465 organizations by 16:37 UTC; payloads reported include TDGate, NukeRAT, XMRig and GodPotato, with searches for machine keys and cloud credentials</span></li>
       <li><span class="d">Dec 9</span><span>CISA adds CVE-2026-142748 to the KEV catalog, federal due date Dec 12; Azure WAF custom rules are available from Microsoft; Microsoft revises the advisory (table correction only)</span></li>
-      <li><span class="d">Dec 9</span><span>This card issued</span></li>
+      <li><span class="d">Dec 9</span><span>This card issued, and re-issued the same day: what process data will not show, the computer-account certificate route, containment notes for a certificate authority, four more hunts</span></li>
     </ul>
 
     <h2>Sources</h2>
@@ -400,7 +474,10 @@ FROM logs-*
       <a href="https://www.bleepingcomputer.com/news/security/nemesiis-flaw-exposes-microsoft-iis-servers-to-zero-click-attacks/">BleepingComputer — report</a> ·
       <a href="https://thehackernews.com/2026/12/critical-microsoft-aspnet-flaw-enables.html">The Hacker News — report</a> ·
       <a href="https://blog.qualys.com/vulnerabilities-threat-research/2026/12/08/microsoft-patch-tuesday-december-2026-security-update-review">Qualys — Patch Tuesday review</a> ·
-      <a href="https://www.rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7 — analysis</a>
+      <a href="https://www.rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7 — analysis</a> ·
+      <a href="https://learn.microsoft.com/en-us/iis/manage/configuring-security/application-pool-identities">Microsoft — application pool identities</a> ·
+      <a href="https://posts.specterops.io/certified-pre-owned-d95910965cd2">SpecterOps — Certified Pre-Owned (ESC1)</a> ·
+      <a href="https://support.microsoft.com/en-us/topic/kb5014754-certificate-based-authentication-changes-on-windows-domain-controllers-ad2c23b0-15d8-4340-a468-4d4f3b188f16">Microsoft — KB5014754, certificate logon on domain controllers</a>
     </p>
   </div>
   <div class="foot">
