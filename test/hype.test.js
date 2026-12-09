@@ -5,14 +5,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryStore } from '../lib/store-memory.js';
-import { pendingVendorAdvisories, UNREAD_DAYS } from '../lib/hype.js';
+import { pendingVendorAdvisories, UNREAD_DAYS, dayOneCheck } from '../lib/hype.js';
 import { hypeScore, threadOf, hypeSweep, coverageOnlySweep, fetchKev, evidenceFingerprint, describeChanges, actionable, cardDevelopments, cardFacts, describeFacts, P1_REASON, DRAFT_RESERVE_MS , KEV_P1_REASON, KEV_P1_DAYS, kevListedLately, publishStrandedDrafts, STRANDED, STRANDED_REASON } from '../lib/hype.js';
 import { scrub, DraftSchema, draftBody, buildDraftInput, huntsWithoutEsql, backfillEsql, lintPublicEsql } from '../lib/carddraft.js';
 import { CARDS, cardIndex, aiCard, publishedRows } from '../lib/cards.js';
 import { RECHECK_MS } from '../lib/coverage.js';
 import { installFakeLLM, installFakeBatch, captureOutputs } from './helpers.js';
-import { collectJobs } from '../lib/jobs.js';
-import { _resetBatchMode, batchGrammarless } from '../lib/batchmode.js';
+import { collectJobs, collectAndSweep } from '../lib/jobs.js';
+import { _resetBatchMode, batchGrammarless, batchPlan } from '../lib/batchmode.js';
 
 // The draft-loop tests below predate auto-publishing and read the loop with it off; the
 // publishing tests at the end turn it on explicitly.
@@ -1156,7 +1156,7 @@ test('batched: a draft waits while the story\'s hunt proposals are in the batch,
   assert.equal(c2.submitted, 1, JSON.stringify(c2)); assert.equal(c2.awaiting_hunts, 0); assert.equal(calls.length, 0);
 });
 
-test('batched: an answer the API could not give is finished by one live call; an answer whose head changed meanwhile is abandoned; a batch unanswered for six hours is cancelled and made live; without the jobs table the loop runs live', async (t) => {
+test('batched: an answer the API could not give is finished by one live call; an answer whose head changed meanwhile is abandoned; a first draft unanswered for two and a half hours is cancelled and made live; without the jobs table the loop runs live', async (t) => {
   const { store, run, kevFetch, calls, hot } = await batched(t);
   const fake = installFakeBatch(() => DRAFT);
   const now = Date.parse('2026-10-16T13:00:00Z');
@@ -1177,13 +1177,24 @@ test('batched: an answer the API could not give is finished by one live call; an
   const j2 = await collectJobs(store, { fetchImpl: kevFetch, now: now + 3 * 3600_000 });
   assert.equal(j2.abandoned, 1, JSON.stringify(j2)); assert.equal((await store.listCardDrafts()).length, 1); assert.equal(calls.length, 1);
   assert.equal(store._tables.llm_jobs[1].status, 'abandoned');
-  // six hours and no answer: cancelled and finished live
+  // a first draft, two and a half hours and no answer: cancelled and finished live (two hours: still waited for)
   const w = await world();
   const fake2 = installFakeBatch(() => DRAFT); fake2.ready = false;
   await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now });
-  const j3 = await collectJobs(w.store, { fetchImpl: w.kevFetch, now: Date.now() + 7 * 3600_000 });
+  const j3a = await collectJobs(w.store, { fetchImpl: w.kevFetch, now: Date.now() + 2 * 3600_000 });
+  assert.equal(j3a.pending, 1, JSON.stringify(j3a)); assert.deepEqual(fake2.cancelled, []);
+  const j3 = await collectJobs(w.store, { fetchImpl: w.kevFetch, now: Date.now() + 3 * 3600_000 });
   assert.equal(j3.live, 1, JSON.stringify(j3)); assert.deepEqual(fake2.cancelled, ['msgbatch_1']); assert.equal(w.calls.length, 1);
-  assert.match(w.store._tables.llm_jobs[0].outcome, /not answered in 6 h/);
+  assert.match(w.store._tables.llm_jobs[0].outcome, /not answered in 2\.5 h/);
+  // a revision of a card that is up keeps the six hours
+  w.store._tables.behaviors.push({ id: 'b1', story_id: w.hot.id, attack_technique: 'T1190', pattern_kind: 'other', vendor_stated: true });
+  await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now: now + 3600_000 });
+  assert.equal(fake2.submitted.length, 2);
+  const j4a = await collectJobs(w.store, { fetchImpl: w.kevFetch, now: Date.now() + 5 * 3600_000 });
+  assert.equal(j4a.pending, 1, JSON.stringify(j4a)); assert.equal(fake2.cancelled.length, 1);
+  const j4 = await collectJobs(w.store, { fetchImpl: w.kevFetch, now: Date.now() + 7 * 3600_000 });
+  assert.equal(j4.live, 1, JSON.stringify(j4)); assert.equal(fake2.cancelled.length, 2);
+  assert.match(w.store._tables.llm_jobs[1].outcome, /not answered in 6 h/);
   assert.equal((await w.store.listCardDrafts())[0].status, 'promoted');
   // the table missing: the loop drafts live, as before
   const v = await world(); _resetBatchMode();
@@ -1247,6 +1258,131 @@ test('batched: a schema the batch could not compile is submitted without the gra
   assert.equal(j3.abandoned, 1, JSON.stringify(j3)); assert.equal(j3.api_errors, 1); assert.equal(w.calls.length, 0);
   assert.match(w.store._tables.llm_jobs[1].outcome, /^the version this revises is no longer the head \(batch: invalid_request_error: The compiled grammar is too large/);
   assert.equal(await batchGrammarless(w.store, 'card_draft'), true);
+});
+
+test('batched: a schema the batch answers with an error the grammar does not explain is drafted live where a sweep has the room, batched where it has not, and tried in the batch again a day later', async (t) => {
+  const { store, run, kevFetch, calls, hot } = await batched(t);
+  const fake = installFakeBatch(() => DRAFT);
+  const now = Date.parse('2026-10-16T13:00:00Z');
+  await hypeSweep(store, { run, fetchImpl: kevFetch, now });
+  assert.equal(fake.submitted.length, 1);
+  assert.deepEqual(await batchPlan(store, 'card_draft'), { grammarless: false, live: false });
+  fake.fail = 'api_error: usage limit reached';
+  const j = await collectJobs(store, { fetchImpl: kevFetch, now: now + 3600_000 });
+  assert.equal(j.live, 1, JSON.stringify(j)); assert.equal(calls.length, 1);
+  assert.equal(store._tables.llm_jobs[0].payload.batch_error, 'api_error: usage limit reached', 'the API\'s reason is kept on the row');
+  assert.deepEqual(await batchPlan(store, 'card_draft'), { grammarless: false, live: true });
+  // a sweep with room writes the next draft live: nothing goes to the batch, nothing waits for a tick
+  store._tables.behaviors.push({ id: 'b1', story_id: hot.id, attack_technique: 'T1190', pattern_kind: 'other', vendor_stated: true });
+  const c = await hypeSweep(store, { run, fetchImpl: kevFetch, now: now + 2 * 3600_000 });
+  assert.equal(c.drafted_live, 1, JSON.stringify(c)); assert.equal(c.submitted, 0); assert.equal(c.revised, 1);
+  assert.equal(fake.submitted.length, 1); assert.equal(calls.length, 2);
+  assert.equal((await store.listCardDrafts()).filter((x) => x.status === 'promoted')[0].version, 2);
+  // a sweep without the room (the watch tick, late) batches it as before: a live call is never started short of time
+  store._tables.behaviors.push({ id: 'b2', story_id: hot.id, attack_technique: 'T1059', pattern_kind: 'other', vendor_stated: true });
+  const c2 = await hypeSweep(store, { run, fetchImpl: kevFetch, now: now + 3 * 3600_000, reserveMs: 10_000, deadline: Date.now() + 60_000 });
+  assert.equal(c2.submitted, 1, JSON.stringify(c2)); assert.ok(!c2.drafted_live); assert.equal(fake.submitted.length, 2); assert.equal(calls.length, 2);
+  // a day after the error the batch is tried again
+  assert.deepEqual(await batchPlan(store, 'card_draft', Date.now() + 25 * 3600_000), { grammarless: false, live: false });
+  // the grammar error alone is answered by dropping the grammar, not by going live; on a submission already without it, it is
+  const s2 = (await world()).store;
+  const a = await s2.insertJob({ kind: 'card_draft', batch_id: 'b', custom_id: 'card_draft-1', payload: {} });
+  await s2.updateJob(a.id, { status: 'done', finished_at: new Date().toISOString(), payload: { batch_error: 'invalid_request_error: The compiled grammar is too large' } });
+  assert.deepEqual(await batchPlan(s2, 'card_draft'), { grammarless: true, live: false });
+  const b = await s2.insertJob({ kind: 'card_draft', batch_id: 'b', custom_id: 'card_draft_ics-1', payload: { grammarless: true } });
+  await s2.updateJob(b.id, { status: 'done', finished_at: new Date().toISOString(), payload: { grammarless: true, batch_error: 'invalid_request_error: The compiled grammar is too large' } });
+  assert.deepEqual(await batchPlan(s2, 'card_draft_ics'), { grammarless: true, live: true });
+  s2.lastFinishedJob = async () => { throw new Error('column does not exist'); };
+  assert.deepEqual(await batchPlan(s2, 'card_draft'), { grammarless: false, live: false }, 'a read that fails changes nothing');
+});
+
+test('collector tick: answers are collected between the brief and the first watch tick, and a day-one draft that waited for its hunt proposals is written live at once; never while a run is open', async (t) => {
+  const { store, run, kevFetch, calls, hot } = await batched(t);
+  const fake = installFakeBatch((user, req) => (String(req.custom_id).startsWith('proposal') ? { proposed_queries: [] } : DRAFT));
+  const now = Date.parse('2026-10-16T12:20:00Z');
+  // a deep-read story whose hunt proposal is in the batch: two telemetry families, one pending job
+  store._tables.behaviors.push({ id: 'p1', story_id: hot.id, attack_technique: 'T1190', pattern_kind: 'other', vendor_stated: false, log_source: 'web server access log' },
+    { id: 'p2', story_id: hot.id, attack_technique: 'T1059', pattern_kind: 'process', vendor_stated: false, log_source: 'EDR process telemetry' });
+  fake.batches.set('msgbatch_p', { custom_id: 'proposal-1', params: { model: 'claude-sonnet-5-5', messages: [{ role: 'user', content: 'x' }] } });
+  const job = await store.insertJob({ kind: 'proposal', run_id: run.id, story_id: hot.id, batch_id: 'msgbatch_p', custom_id: 'proposal-1', model: 'claude-sonnet-5-5', payload: { model_tier: 'propose' } });
+  hot.raw_iocs = { ...hot.raw_iocs, proposals: { at: '2026-10-16T12:19:00Z', pending: job.id, batched: true } };
+  const c1 = await hypeSweep(store, { run, fetchImpl: kevFetch, now });
+  assert.equal(c1.awaiting_hunts, 1, JSON.stringify(c1)); assert.equal(fake.submitted.length, 0);
+  // a run still open: the collector leaves everything alone
+  const open = await store.insertRun({ brief_id: run.brief_id, stage: 'parsed' });
+  const skipped = await collectAndSweep(store, { fetchImpl: kevFetch, now: now + 2400_000, deadline: Date.now() + 270_000 });
+  assert.equal(skipped.skipped, 'a run is open'); assert.equal(store._tables.llm_jobs[0].status, 'pending'); assert.equal(calls.length, 0);
+  await store.updateRun(open.id, { stage: 'sent', dry: true });
+  // the 13:00 UTC tick: the proposal lands, its run is swept, the day-one first draft is written live and published
+  const out = await collectAndSweep(store, { fetchImpl: kevFetch, now: now + 2400_000, deadline: Date.now() + 270_000 });
+  assert.equal(out.jobs.landed, 1, JSON.stringify(out)); assert.deepEqual(out.jobs.runs, [run.id]);
+  assert.equal(out.hype.drafted_live, 1, JSON.stringify(out)); assert.equal(out.hype.submitted, 0);
+  assert.equal(calls.filter((x) => x.schemaName !== 'proposal').length, 1, 'one live draft call'); assert.equal(fake.submitted.length, 0, 'nothing sent to the batch');
+  const [row] = await store.listCardDrafts();
+  assert.equal(row.status, 'promoted'); assert.equal(row.version, 1);
+  // a revision is never made live for this reason: only the first draft of a day-one story
+  store._tables.behaviors.push({ id: 'b1', story_id: hot.id, attack_technique: 'T1105', pattern_kind: 'other', vendor_stated: true });
+  const c2 = await hypeSweep(store, { run, fetchImpl: kevFetch, now: now + 3 * 3600_000, reserveMs: 10_000, liveDayOne: true });
+  assert.equal(c2.submitted, 1, JSON.stringify(c2)); assert.ok(!c2.drafted_live);
+  // without the room, or with CARD_DAY_ONE_LIVE=0, the first draft goes to the batch
+  for (const how of ['no room', 'switched off']) {
+    const w = await world(); const before = fake.submitted.length;
+    if (how === 'switched off') process.env.CARD_DAY_ONE_LIVE = '0';
+    const c3 = await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now, reserveMs: 10_000, liveDayOne: true, ...(how === 'no room' ? { deadline: Date.now() + 60_000 } : {}) });
+    delete process.env.CARD_DAY_ONE_LIVE;
+    assert.equal(c3.submitted, 1, how + ' ' + JSON.stringify(c3)); assert.ok(!c3.drafted_live, how); assert.equal(fake.submitted.length, before + 1); assert.equal(w.calls.length, 0, how);
+  }
+});
+
+test('the daily look at yesterday\'s day-one cards: a missing one is said and its draft submitted again, a slow one is said, an on-time or waiting one is not', async (t) => {
+  const { out, store, run, kevFetch, hot } = await batched(t);
+  const fake = installFakeBatch(() => DRAFT);
+  store._tables.runs[0].counts = { emailed_at: '2026-10-16T12:20:00Z' };
+  const next = Date.parse('2026-10-17T13:00:00Z'); // the 13:00 UTC tick of the day after
+  const lines = () => out.discord.filter((l) => l.startsWith('Cutsign ⚠ day-one cards'));
+  // the same day, and two days on: not this brief's turn
+  assert.equal(await dayOneCheck(store, { fetchImpl: kevFetch, now: Date.parse('2026-10-16T14:00:00Z') }), null);
+  assert.equal(await dayOneCheck(store, { fetchImpl: kevFetch, now: Date.parse('2026-10-18T13:00:00Z') }), null);
+  // no card and nothing in flight: said, and submitted again
+  const r1 = await dayOneCheck(store, { fetchImpl: kevFetch, now: next, deadline: Date.now() + 200_000 });
+  assert.equal(r1.slots, 1, JSON.stringify(r1)); assert.equal(r1.missing.length, 1); assert.equal(r1.resubmitted, 1);
+  assert.equal(r1.missing[0].why, 'no draft was in flight; submitted again now'); assert.equal(fake.submitted.length, 1);
+  assert.equal(lines().length, 1); assert.match(lines()[0], /of the 2026-10-16 brief: 1 missing\n• no card: Story 1 — no draft was in flight; submitted again now/);
+  // still in the batch: said with since when, and not submitted twice
+  const r2 = await dayOneCheck(store, { fetchImpl: kevFetch, now: next, deadline: Date.now() + 200_000 });
+  assert.match(r2.missing[0].why, /^its draft has been in the batch since \d{4}-\d\d-\d\d \d\d:\d\d UTC$/); assert.ok(!r2.resubmitted); assert.equal(fake.submitted.length, 1);
+  // it lands. Up 5.7 hours after the mail: slow. Up 70 minutes after it: on time, and nothing is said
+  await collectJobs(store, { fetchImpl: kevFetch, now: next });
+  const row = store._tables.card_drafts[0];
+  assert.equal(row.status, 'promoted');
+  row.created_at = '2026-10-16T18:02:00Z'; const said = lines().length;
+  const r3 = await dayOneCheck(store, { fetchImpl: kevFetch, now: next });
+  assert.deepEqual(r3.slow, [{ title: 'Story 1', hours: 5.7 }]); assert.equal(r3.missing.length, 0);
+  assert.match(lines().at(-1), /1 slow \(over 4 h after the brief\)\n• slow: Story 1 — up 5\.7 h after the brief/);
+  row.created_at = '2026-10-16T13:30:00Z';
+  const r4 = await dayOneCheck(store, { fetchImpl: kevFetch, now: next });
+  assert.deepEqual([r4.slots, r4.on_time, r4.slow.length, r4.missing.length], [1, 1, 0, 0]); assert.equal(lines().length, said + 1, 'nothing more said');
+  // a later version alone in hand says nothing about when the card first went up
+  row.version = 3; row.created_at = '2026-10-17T09:00:00Z';
+  assert.equal((await dayOneCheck(store, { fetchImpl: kevFetch, now: next })).on_time, 1);
+  // a dismissed card is a person's decision; a story with nothing actionable is waiting, as Discord said on its day
+  row.status = 'dismissed';
+  assert.equal((await dayOneCheck(store, { fetchImpl: kevFetch, now: next })).on_time, 1);
+  const w = await world({ actionableStory: false });
+  w.store._tables.runs[0].counts = { emailed_at: '2026-10-16T12:20:00Z' };
+  const r5 = await dayOneCheck(w.store, { fetchImpl: w.kevFetch, now: next });
+  assert.deepEqual([r5.slots, r5.waiting, r5.missing.length], [1, 1, 0], JSON.stringify(r5));
+  // hunt proposals still out: said, nothing submitted
+  const v = await world(); const before = fake.submitted.length;
+  v.store._tables.runs[0].counts = { emailed_at: '2026-10-16T12:20:00Z' };
+  v.hot.raw_iocs = { ...v.hot.raw_iocs, proposals: { at: '2026-10-16T12:19:00Z', pending: 'job-1', batched: true } };
+  const r6 = await dayOneCheck(v.store, { fetchImpl: v.kevFetch, now: next, deadline: Date.now() + 200_000 });
+  assert.equal(r6.missing[0].why, 'its hunt proposals have not landed'); assert.equal(fake.submitted.length, before);
+  // cards not published automatically: there is no day-one card to miss
+  process.env.CARD_AUTOPUBLISH = '0';
+  assert.equal(await dayOneCheck(v.store, { fetchImpl: v.kevFetch, now: next }), null);
+  process.env.CARD_AUTOPUBLISH = '1';
+  assert.ok(hot);
 });
 
 test('batched: a failed card draft gets its live call inside the tick\'s own deadline; one that failed two days ago is closed without a call; a retrieve that throws cancels nothing', async (t) => {

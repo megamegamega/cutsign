@@ -10,6 +10,7 @@ import { driveRuns } from '../lib/pipeline.js';
 import { authorized, kickAdvance } from '../lib/auth.js';
 import { postDiscord } from '../lib/discord.js';
 import { applyUpdate } from '../lib/update.js';
+import { collectAndSweep } from '../lib/jobs.js';
 
 export const config = { maxDuration: 300 };
 const BUDGET_MS = 270_000;
@@ -18,7 +19,8 @@ export default async function handler(req, res) {
   if (!authorized(req)) { res.statusCode = 401; return res.json({ ok: false, error: 'unauthorized' }); }
   if (process.env.PAUSED === '1') return res.json({ ok: true, paused: true });
   const deadline = Date.now() + BUDGET_MS;
-  const dry = new URL(req.url, 'http://x').searchParams.get('dry') === '1';
+  const params = new URL(req.url, 'http://x').searchParams;
+  const dry = params.get('dry') === '1';
   const store = supabaseStore();
   let received;
   try {
@@ -33,5 +35,10 @@ export default async function handler(req, res) {
   const more = await driveRuns(store, { deadline });
   const chained = more ? await kickAdvance() : false;
   if (more && !chained) await postDiscord('Cutsign ⚠ work remains but the chain to /api/advance failed — it will resume on the next cron tick.');
-  return res.json({ ok: true, received, more, chained });
+  // The 13:00 UTC tick also collects the batched answers (lib/jobs.js collectAndSweep): the brief is out by
+  // then and the first watch tick is two hours off. One tick only, and well clear of the watch ticks, so two
+  // collectors never hold the same job; nothing when a run is open or this invocation has little time left.
+  let batched = null;
+  if (!dry && !more && params.get('tick') === 'am' && deadline - Date.now() > 200_000) batched = await collectAndSweep(store, { deadline });
+  return res.json({ ok: true, received, more, chained, batched });
 }

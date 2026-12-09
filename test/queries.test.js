@@ -245,7 +245,7 @@ test('stage queried, batched: the proposal is submitted at half price, the brief
   assert.equal((await collectJobs(store, {})).checked, 0, 'nothing is collected twice');
 });
 
-test('stage queried, batched: an answer the API could not give is made live, once; a batch still running after six hours is cancelled and made live', async (t) => {
+test('stage queried, batched: an answer the API could not give is made live, once; a batch still running after two and a half hours is cancelled and made live', async (t) => {
   const a = await batchedStage(t);
   const fake = installFakeBatch(() => NS_PROPOSAL); fake.fail = 'invalid_request: The compiled grammar is too large';
   await driveRuns(a.store, { fetchImpl: fakeFetch() });
@@ -261,7 +261,7 @@ test('stage queried, batched: an answer the API could not give is made live, onc
   await driveRuns(b.store, { fetchImpl: fakeFetch() });
   const c2 = await collectJobs(b.store, { now: Date.now() + 7 * 3600_000 });
   assert.equal(c2.live >= 1, true, JSON.stringify(c2)); assert.ok(fake2.cancelled.length >= 1); assert.equal(b.calls.filter((x) => x.schemaName === 'proposal').length, 1);
-  assert.match(proposalJobs(b.store)[0].outcome, /not answered in 6 h/);
+  assert.match(proposalJobs(b.store)[0].outcome, /not answered in 2\.5 h/);
   assert.equal(nsOf(b.store).raw_iocs.proposed_queries.length, 1);
 });
 

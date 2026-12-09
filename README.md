@@ -357,13 +357,21 @@ the thread alone while its answer is in flight, and a day-one draft waits until 
 proposals have landed, so its Detect section is still the proposer's hunts. Every watch tick
 collects first: a proposal is linted onto its story and counted on its run; a card is published,
 re-issued or revised exactly as the live path would have done it, with its coverage check, Discord
-line and mail. Batches usually answer within the hour and are collected by the daily block of ticks:
-proposals land at its first tick (one to two and a half hours after the digest), a day-one AI card
-a tick later, and whatever is submitted by the block's last tick lands the next day. An answer the
-API cannot give (an error, a refusal, a batch still running after six hours — then cancelled) is
-finished by one live call at the list price, except a card draft whose batch failed more than 48
-hours ago: that job is closed and the card loop drafts the story again (batched) if it still clears
-the bar. A tick on which the batch API cannot be reached cancels nothing and asks again. An answer
+line and mail. Batches usually answer within the hour. The 13:00 UTC cron tick collects them too
+(`collectAndSweep`, only while no run is open): proposals land there, and a day-one first draft that
+waited for them is written live on that tick while it has the room (`CARD_DAY_ONE_LIVE=0` batches it:
+half the price, the card a tick or two later); the watch ticks collect the rest, and whatever is
+submitted by the block's last tick lands the next day. An answer the API cannot give (an error, a
+refusal, a batch still running after six hours — two and a half for a proposal or a first draft —
+then cancelled) is finished by one live call at the list price, except a card draft whose batch
+failed more than 48 hours ago: that job is closed and the card loop drafts the story again
+(batched) if it still clears the bar. An answer the API returns as an error is posted to Discord
+with its reason and kept on the job row, and the next submission of that schema reads it
+(`batchPlan`): "the compiled grammar is too large" sends the schema as text in the system prompt
+from then on; any other error has that schema's drafts written live, wherever a sweep has the room,
+for a day before the batch is tried again. The same 13:00 tick looks at yesterday's day-one cards
+(`dayOneCheck`): one that is missing has its draft submitted again, and a missing or slow one (up
+more than four hours after the brief) gets one Discord line; a day with neither says nothing. A tick on which the batch API cannot be reached cancels nothing and asks again. An answer
 nobody waits for any more (the head was dismissed or revised meanwhile) is
 abandoned. Each job records its outcome and cost. With the table missing the same calls run live,
 so the code deploys before the migration. The deep and light reads of the brief itself stay live:
