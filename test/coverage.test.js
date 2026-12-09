@@ -260,7 +260,7 @@ test('GitHub code search: a 403 with retry-after is waited out once and retried;
   assert.ok(q[0].includes(`Widget2Shell repo:SigmaHQ/sigma repo:elastic/detection-rules repo:splunk/security_content`), 'the nickname is searched first (Splunk and Elastic name rules by the campaign, not the CVE; a three-CVE card must not push it out)');
   assert.ok(q[2].includes(`${CVE} repo:`), q[2]);
   assert.ok(!q.some((u) => u.includes('Remote repo:')), 'a plain word is not searched');
-  assert.match(byId(cov, 'sigma').detail, /^1 file names Widget2Shell: rules\/web\/x\.yml/, 'the detail says which term found the files');
+  assert.match(byId(cov, 'sigma').detail, /^1 file names Widget2Shell \/ CVE-2026-424242: rules\/web\/x\.yml$/, 'the detail says which terms found the files');
   assert.match(byId(cov, 'elastic_rules').detail, /^no rule file names Widget2Shell \/ CVE-2026-424242/);
 });
 
@@ -268,9 +268,47 @@ test('GitHub code search: a bracketed alias list is split and quoted before it r
   const net = fakeNet();
   const cov = await checkCoverage({ cves: ['CVE-2026-20127'], terms: coverageTerms({ title: 'UAT-11473 exploits Cisco SD-WAN', malware_family: 'KeyDrift (PolyFlame, LittleFilch)' }), fetchImpl: net, githubToken: 'tok', ...quick });
   const q = net.calls.filter((u) => u.includes('api.github.com/search/code')).map((u) => decodeURIComponent(u).replace(/.*[?&]q=/, '').replace(/&.*/, ''));
-  assert.deepEqual(q.map((s) => s.replace(/ repo:.*/, '')), ['KeyDrift', 'CVE-2026-20127', 'PolyFlame']);
+  assert.deepEqual(q.map((s) => s.replace(/ repo:.*/, '')), ['KeyDrift', 'CVE-2026-20127'], 'with a CVE: the first name and the CVE id, no second name');
   assert.ok(!q.some((s) => /[(),]/.test(s)), 'no parser operator in any query');
   assert.equal(byId(cov, 'sigma').status, 'published');
+  const net2 = fakeNet();
+  await checkCoverage({ terms: coverageTerms({ title: 'UAT-11473 exploits Cisco SD-WAN', malware_family: 'KeyDrift (PolyFlame, LittleFilch)' }), fetchImpl: net2, githubToken: 'tok', ...quick });
+  const q2 = net2.calls.filter((u) => u.includes('api.github.com/search/code')).map((u) => decodeURIComponent(u).replace(/.*[?&]q=/, '').replace(/&.*/, '').replace(/ repo:.*/, ''));
+  assert.deepEqual(q2, ['KeyDrift', 'PolyFlame', 'LittleFilch'], 'with no CVE the aliases are searched, each on its own, three at most');
+  assert.ok(!q2.some((s) => /[(),]/.test(s)), 'no parser operator in any query');
+});
+
+test('GitHub code search: on a card with a CVE only a file a CVE id found is a rule for the flaw; a name-only match is counted aside, never listed, never "published" (2026-12-09)', async () => {
+  // 2026-12-09: the NemesIIS card's Elastic row listed an IIS2Bleed rule, and its Sigma and Splunk rows read "published" on a MOVEit rule and two lookup tables, because each file says "ASP.NET"
+  const base = fakeNet();
+  const found = {
+    Widget2Shell: [['elastic/detection-rules', 'rules/w2s_rce.toml'], ['SigmaHQ/sigma', 'rules/older_flaw_same_product.yml']],
+    [CVE]: [['elastic/detection-rules', 'rules/w2s_rce.toml']],
+  };
+  const asked = [];
+  const net = async (url, opts = {}) => {
+    const u = String(url);
+    if (!u.includes('api.github.com/search/code')) return base(url, opts);
+    const term = decodeURIComponent(u).replace(/.*[?&]q=/, '').replace(/ repo:.*/, '');
+    asked.push(term);
+    return new Response(JSON.stringify({ items: (found[term] || []).map(([full_name, path]) => ({ path, repository: { full_name } })) }), { status: 200 });
+  };
+  const cov = await checkCoverage({ cves: [CVE], terms: ['Widget2Shell', 'Widgetry.NET'], fetchImpl: net, githubToken: 'tok', ...quick });
+  assert.deepEqual(asked, ['Widget2Shell', CVE], 'a second name (the product) is not searched on a card with a CVE');
+  assert.equal(byId(cov, 'elastic_rules').status, 'published');
+  assert.equal(byId(cov, 'elastic_rules').detail, `1 file names Widget2Shell / ${CVE}: rules/w2s_rce.toml`);
+  assert.equal(byId(cov, 'sigma').status, 'nothing found', 'a file only the name found is not coverage of this CVE');
+  assert.match(byId(cov, 'sigma').detail, new RegExp(`^no rule file names ${CVE}; 1 file mentions Widget2Shell without the CVE id \\(not counted`));
+  assert.ok(!byId(cov, 'sigma').detail.includes('older_flaw_same_product'), 'the uncounted file is not listed');
+  assert.match(byId(cov, 'splunk_escu').detail, new RegExp(`^no rule file names Widget2Shell / ${CVE}$`));
+  assert.equal(cov.v, 3);
+  // a check stored under the old counting is re-asked at once, only where a rule-repository lane read "published" on a card with a CVE
+  const now = Date.parse('2026-12-09T20:00:00Z');
+  const stored = (o) => ({ v: 2, checked_at: new Date(now - 3600_000).toISOString(), exposure: {}, cves: [CVE], lanes: [{ id: 'sigma', status: 'published' }], ...o });
+  assert.equal(coverageStale(stored({}), now, { shodanKey: '' }), true);
+  assert.equal(coverageStale(stored({ v: 3 }), now, { shodanKey: '' }), false);
+  assert.equal(coverageStale(stored({ lanes: [{ id: 'sigma', status: 'nothing found' }, { id: 'akamai', status: 'published' }] }), now, { shodanKey: '' }), false);
+  assert.equal(coverageStale(stored({ cves: [] }), now, { shodanKey: '' }), false, 'a card with no CVE is searched by name: unchanged');
 });
 
 test('GitHub code search: a 422 from the parser says so rather than blaming the token', () => {
