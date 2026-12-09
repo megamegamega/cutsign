@@ -110,12 +110,19 @@ export default async function handler(req, res) {
     // story from two weeks ago that just landed in KEV or got a new write-up is scored where it lives.
     let hype = {};
     // a brief linked under older rules gets the current ones once (lib/pipeline.js relinkUnlinked): a story the
-    // new rule ties to an earlier one is linked, and the loop below then runs for its brief
-    let relink = { relinked: 0 };
+    // new rule ties to an earlier one is linked, a link the rule no longer makes is taken back with the card
+    // written from it, and the loop below then runs for its brief. The newest three briefs, newest first;
+    // one already under the current rules costs nothing.
+    let relink = { relinked: 0, runs: [] };
     try {
-      const newest = [...recentRuns].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
-      if (newest) relink = await relinkUnlinked(store, newest);
-    } catch (e) { relink = { relinked: 0, error: String(e?.message || e).slice(0, 160) }; }
+      for (const r of [...recentRuns].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at))).slice(0, 3)) {
+        if (Date.now() - started > 120_000) break;
+        const one = await relinkUnlinked(store, r);
+        if (!one.relinked && !one.unlinked) continue;
+        relink.relinked += one.relinked; relink.runs.push(r.id);
+        if (one.unlinked) { relink.unlinked = (relink.unlinked || 0) + one.unlinked; relink.cards_restored = (relink.cards_restored || 0) + one.cards.restored; }
+      }
+    } catch (e) { relink = { ...relink, error: String(e?.message || e).slice(0, 160) }; }
     // stories that developed in the last day (this tick's events, or an update mail's) keep their run in the
     // loop for a day, so a draft the inbound function could not finish inside its budget is written here
     let recentStoryIds = [];
@@ -126,7 +133,7 @@ export default async function handler(req, res) {
     if (counts.events > 0 || recentStoryIds.length || landedRuns.length || staleRuns.length || relink.relinked > 0) {
       try {
         const latest = (await store.listRecentSentRuns(3)).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
-        const runIds = new Set([...(latest ? [latest.id] : []), ...staleRuns, ...landedRuns]);
+        const runIds = new Set([...(latest ? [latest.id] : []), ...(relink.runs || []), ...staleRuns, ...landedRuns]);
         for (const sid of [...(counts.event_story_ids || []), ...recentStoryIds]) { try { const s = await store.getStory(sid); if (s?.run_id) runIds.add(s.run_id); } catch { /* skip */ } }
         const runs = [];
         for (const id of [...runIds].slice(0, 4)) { const r = id === latest?.id ? latest : await store.getRun(id); if (r) runs.push(r); }

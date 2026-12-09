@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryStore } from '../lib/store-memory.js';
-import { pendingVendorAdvisories, UNREAD_DAYS, dayOneCheck } from '../lib/hype.js';
+import { pendingVendorAdvisories, UNREAD_DAYS, dayOneCheck, differentSubject } from '../lib/hype.js';
 import { hypeScore, threadOf, hypeSweep, coverageOnlySweep, fetchKev, evidenceFingerprint, describeChanges, actionable, cardDevelopments, cardFacts, describeFacts, P1_REASON, DRAFT_RESERVE_MS , KEV_P1_REASON, KEV_P1_DAYS, kevListedLately, publishStrandedDrafts, STRANDED, STRANDED_REASON } from '../lib/hype.js';
 import { scrub, DraftSchema, draftBody, buildDraftInput, huntsWithoutEsql, backfillEsql, lintPublicEsql } from '../lib/carddraft.js';
 import { CARDS, cardIndex, aiCard, publishedRows } from '../lib/cards.js';
@@ -1555,3 +1555,77 @@ test('archive: an AI card quiet for 30 days with no open watch is archived in pl
   assert.deepEqual([p.active.map((r) => r.promoted_slug).sort(), p.archived.map((r) => r.promoted_slug)], [['moving-2026', 'watched-2026', 'young-2026'], ['quiet-2026']]);
   assert.equal((await store.listCardDrafts({ status: 'promoted', slug: 'quiet-2026', limit: 1 }))[0].id, quiet.id);
 });
+
+test('KEV rules: a listing counts for the flaw a story is about, not for one it only lists; a story that names no CVE keeps its whole list (2026-12-09)', async () => {
+  const kev = new Map([['CVE-2026-142748', '2026-12-09']]);
+  const now = Date.parse('2026-12-10T13:00:00Z');
+  const about = story(1, { cves: ['CVE-2026-142748'], title: 'NemesIIS (CVE-2026-142748) unauthenticated RCE in ASP.NET' });
+  const mentions = story(2, { cves: ['CVE-2026-145705', 'CVE-2026-142748'], title: 'IIS2Bleed: HTTP.sys memory disclosure (CVE-2026-145705) chainable to RCE in a lab' });
+  const unnamed = story(3, { cves: ['CVE-2026-145705', 'CVE-2026-142748', 'CVE-2026-139934'], title: 'Vendor patches three flaws, one of them exploited' });
+  const kevReason = (s) => hypeScore({ story: s, kev, day: '2026-12-10', now }).reasons.find((r) => r.startsWith('KEV')) || null;
+  assert.equal(kevReason(about), 'KEV CVE-2026-142748 +3');
+  assert.equal(kevReason(mentions), null, 'the flaw it names as a separate issue was listed, not its own');
+  assert.equal(kevReason(unnamed), 'KEV CVE-2026-142748 +3', 'no CVE in the headline: nothing is lost');
+  assert.deepEqual(kevListedLately([mentions], kev, now), []);
+  assert.deepEqual(kevListedLately([about, mentions], kev, now), ['CVE-2026-142748']);
+  // and the card's facts: the listing is a fact of the story about that flaw only
+  const store = memoryStore();
+  store._tables.stories.push(about, mentions);
+  const full = new Map([['CVE-2026-142748', { dateAdded: '2026-12-09' }]]);
+  assert.deepEqual((await cardFacts(store, { ids: [about.id], kev: full })).filter((k) => k.startsWith('kev:')), ['kev:CVE-2026-142748']);
+  assert.deepEqual((await cardFacts(store, { ids: [mentions.id], kev: full })).filter((k) => k.startsWith('kev:')), []);
+});
+
+test('differentSubject: a story whose headline names a CVE that neither the card nor the rest of its thread is about, with no name in common; never without CVEs on both sides', () => {
+  const card = { title: 'Exchange OWA XSS CVE-2026-145693 exploited per CISA KEV; mitigation only', draft: { cves: ['CVE-2026-145693', 'CVE-2026-42897'] } };
+  const iis = { title: 'IIS2Bleed: HTTP.sys memory disclosure (CVE-2026-145705) chainable to unauthenticated RCE on IIS', cves: ['CVE-2026-145705', 'CVE-2026-142748'] };
+  assert.equal(differentSubject(iis, card), true);
+  assert.equal(differentSubject({ title: 'CISA sets a deadline for CVE-2026-145693', cves: ['CVE-2026-145693'] }, card), false, 'the card\'s own flaw');
+  assert.equal(differentSubject({ title: 'A second flaw, CVE-2026-42897, is exploited too', cves: ['CVE-2026-42897'] }, card), false, 'a CVE the card carries');
+  assert.equal(differentSubject({ title: 'Attackers pivot after the mail server', cves: [] }, card), false, 'a story that names no CVE is not judged');
+  assert.equal(differentSubject(iis, { title: 'A campaign card', draft: { cves: [] } }), false, 'nor is a card without CVEs');
+  assert.equal(differentSubject({ title: 'Ransomware crew Akira now exploits Veeam CVE-2026-700702', cves: ['CVE-2026-700702'] }, { title: 'SonicWall CVE-2026-700701 exploited by Akira affiliates', draft: { cves: ['CVE-2026-700701'] } }), false, 'another flaw in the same named campaign');
+  // the thread: the 2026-12-09 chain as it was linked, the IIS2Bleed item last
+  const chain = [{ id: 'ex', title: 'Microsoft Exchange CVE-2026-145693 spoofing flaw exploited with no security update', cves: ['CVE-2026-145693', 'CVE-2026-42897'] },
+    { id: 'pt', title: 'Microsoft December 2026 Patch Tuesday fixes 1,541 flaws, including exploited Azure API Management zero-day CVE-2026-139934', cves: ['CVE-2026-139934', 'CVE-2026-135312', 'CVE-2026-20961', 'CVE-2026-145693', 'CVE-2026-142748'] },
+    { id: 'nem', title: 'NemesIIS (CVE-2026-142748) unauthenticated RCE in IIS/ASP.NET Web Forms; PoC public', cves: ['CVE-2026-142748'] }, { id: 'iis', ...iis }];
+  assert.equal(differentSubject(chain[3], card, chain), true, 'nothing in the chain is about its flaw or shares its name');
+  assert.equal(differentSubject(chain[2], card, chain.slice(0, 3)), true, 'nor would the NemesIIS item have been');
+  // a second day on the flaw of the story before it is that story's follow-up, whatever the card carries
+  const day2 = { id: 'nem2', title: 'CVE-2026-142748 exploited at scale, firms report', cves: ['CVE-2026-142748'] };
+  assert.equal(differentSubject(day2, card, [chain[2], day2]), false);
+  assert.equal(differentSubject({ id: 'n3', title: 'Attackers behind NemesIIS use CVE-2026-700703 next', cves: ['CVE-2026-700703'] }, card, [chain[2], { id: 'n3' }]), false, 'a name shared with an earlier story of the thread');
+});
+
+test('a story about another flaw than the published card it is linked to does not rewrite the card: nothing is drafted, Discord says so once, and the same link with the card\'s own flaw revises as usual', async (t) => {
+  t.after(off);
+  const w = await published();
+  const c1 = await hypeSweep(w.store, { run: w.run, fetchImpl: w.kevFetch, now: Date.parse('2026-10-16T13:00:00Z') });
+  assert.equal(c1.published, 1, JSON.stringify(c1));
+  const [v1] = await w.store.listCardDrafts();
+  const brief2 = await w.store.insertBrief({ message_id: 'm2', brief_date: '2026-10-21', subject: 'brief', received_at: '2026-10-21T11:00:00Z' });
+  const run2 = await w.store.insertRun({ brief_id: brief2.id, stage: 'sent', started_at: '2026-10-21T11:30:00Z' });
+  // linked to the card's story (as a listed CVE once did), about a different flaw, and carrying a fact the card lacks
+  const other = story(8, { run_id: run2.id, priority: 3, selected: false, title: 'IIS2Bleed: HTTP.sys memory disclosure (CVE-2026-145705) chainable to RCE', cves: ['CVE-2026-145705', 'CVE-2026-1'],
+    updates_story_id: w.hot.id, source_urls: ['https://a.example.test/1'], raw_iocs: { exposure: { fixed_in: '9.9.1' } } });
+  w.store._tables.stories.push(other);
+  { const row = w.store._tables.stories.find((x) => x.id === w.hot.id); row.created_at = new Date(Date.now() - 86_400_000).toISOString(); }
+  const calls = w.calls.length; const lines = w.out.discord.length;
+  const now2 = Date.parse('2026-10-21T13:00:00Z');
+  const c2 = await hypeSweep(w.store, { run: run2, fetchImpl: w.kevFetch, now: now2 });
+  assert.deepEqual([c2.revised, c2.drafted, c2.subject_held, c2.errors], [0, 0, 1, 0], JSON.stringify(c2));
+  assert.equal(w.calls.length, calls, 'no model call');
+  const heads = (await w.store.listCardDrafts({ storyIds: [w.hot.id], limit: 5 }));
+  assert.deepEqual(heads.map((r) => [r.id, r.status]), [[v1.id, 'promoted']], 'the card is as it was');
+  const said = () => w.out.discord.slice(lines).filter((l) => l.startsWith('Cutsign ⚠ "IIS2Bleed: HTTP.sys memory disclosure'));
+  assert.equal(said().length, 1);
+  assert.match(said()[0], new RegExp(`is linked to AI card ${v1.promoted_slug} .* but names a CVE that neither the card nor the stories before it are about, and shares no name with them: the card is not revised from it`));
+  assert.equal((await w.store.getStory(uuid(8))).raw_iocs.hype.subject_hold, v1.id);
+  const c3 = await hypeSweep(w.store, { run: run2, fetchImpl: w.kevFetch, now: now2 + 3600_000 });
+  assert.equal(c3.subject_held, 1); assert.equal(said().length, 1, 'said once, not every sweep');
+  // the same story, were it about the card's flaw: the fact revises the card
+  Object.assign(w.store._tables.stories.find((x) => x.id === uuid(8)), { title: 'Vendor says the fix for the appliance flaw is out', cves: ['CVE-2026-1'] });
+  const c4 = await hypeSweep(w.store, { run: run2, fetchImpl: w.kevFetch, now: now2 + 7200_000 });
+  assert.deepEqual([c4.revised, c4.subject_held || 0], [1, 0], JSON.stringify(c4));
+});
+

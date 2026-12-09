@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { CARDS, STATUSES, cardByStory, cardForStory, cardByCve, activeCards, archiveCandidates, cardIndex, slugFor, aiCard, publishedRows, PUBLISHED_MAX, ARCHIVED_MAX, SHORT_COLUMNS, reissueDraftFor } from "../lib/cards.js";
+import { CARDS, STATUSES, cardByStory, cardForStory, cardByCve, activeCards, archiveCandidates, cardIndex, makeIndex, slugFor, aiCard, publishedRows, PUBLISHED_MAX, ARCHIVED_MAX, SHORT_COLUMNS, reissueDraftFor } from "../lib/cards.js";
 import { memoryStore } from '../lib/store-memory.js';
 import { ESQL_ALLOW } from '../lib/lint.js';
 
@@ -264,3 +264,12 @@ test('a hand re-issue supersedes older AI re-issue drafts: only a draft written 
   const page = readFileSync(new URL('../api/page.js', import.meta.url), 'utf8');
   assert.ok(page.includes('const x = reissueDraftFor(c, drafts);'));
 });
+
+test('a story finds a card by CVE only through the CVEs it is about: one it lists beside its own, or a roundup\'s list, shows no card (2026-12-09)', () => {
+  const idx = makeIndex([{ slug: 'nemesiis-2026', title: 'NemesIIS', date: '2026-12-09', status: 'active', cves: ['CVE-2026-142748'], story_ids: ['carded'] }]);
+  assert.equal(idx.cardForStory({ id: 'a', cves: ['CVE-2026-142748'], title: 'NemesIIS exploitation spreads' })?.slug, 'nemesiis-2026');
+  assert.equal(idx.cardForStory({ id: 'b', cves: ['CVE-2026-145705', 'CVE-2026-142748'], title: 'IIS2Bleed: HTTP.sys memory disclosure (CVE-2026-145705)' }), null);
+  assert.equal(idx.cardForStory({ id: 'c', cves: ['CVE-2026-139934', 'CVE-2026-20961', 'CVE-2026-142748'], title: 'Patch Tuesday fixes 1,541 flaws' }), null);
+  assert.equal(idx.cardForStory({ id: 'd', updates_story_id: 'carded', cves: [], title: 'A follow-up' })?.slug, 'nemesiis-2026', 'the update chain is read as before');
+});
+
