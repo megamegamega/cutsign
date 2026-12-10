@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>IIS access-rule bypass CVE-2026-105519 — Cutsign verdict card</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one verdict card — lane banner up top, then exposure/action columns that stack on phones. */
+:root{
+  --bg:#f4f5f3; --panel:#ffffff; --ink:#1c2024; --mut:#5c6670; --line:#d9dde0;
+  --lane:#9a3232; --lane-bg:#fbe9e9; --ok:#2e6e3e; --bad:#a33232; --mono-bg:#eef0ee;
+  --disp:'Libre Franklin',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#15181b; --panel:#1d2126; --ink:#e8eaec; --mut:#9aa4ad; --line:#333a41;
+  --lane:#e08a8a; --lane-bg:#2b1a1a; --ok:#7dc48e; --bad:#e08a8a; --mono-bg:#23282d; color-scheme:dark;
+}}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--disp);margin:0;
+  padding:20px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+.top{max-width:880px;margin:0 auto 12px;display:flex;align-items:center;gap:16px;font:600 12px var(--mono)}
+.top a{color:var(--mut);text-decoration:none}
+.top a:hover{color:var(--ink)}
+.top .pdf{margin-left:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:600 12px var(--mono);padding:6px 12px;cursor:pointer}
+.top .pdf:hover{border-color:var(--lane)}
+.since{max-width:880px;margin:0 auto 12px;background:var(--lane-bg);border:1px solid var(--line);border-left:3px solid var(--lane);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13px}
+.since ul{margin:4px 0 0;padding-left:18px}
+.card{max-width:880px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lane{background:var(--lane-bg);border-bottom:1px solid var(--line);padding:14px 22px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline}
+.lane .tag{font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--lane);border:1.5px solid var(--lane);border-radius:4px;padding:5px 9px}
+.lane .asof{font:400 12px var(--mono);color:var(--mut);margin-left:auto}
+.inner{padding:20px 22px}
+h1{font:800 26px/1.15 var(--disp);margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 14px;font-size:14px}
+.cl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.cl a,.cl span{font:600 11.5px var(--mono);border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--ink);text-decoration:none}
+.cl a:hover{border-color:var(--lane)}
+.cl span{color:var(--mut);border-style:dashed}
+.verdict{font-size:16.5px;line-height:1.5;border-left:3px solid var(--lane);padding:2px 0 2px 14px;margin:0 0 22px}
+.verdict b{font-weight:800}
+h2{font:800 12px/1 var(--disp);letter-spacing:.11em;text-transform:uppercase;color:var(--mut);border-top:1px solid var(--line);padding-top:16px;margin:22px 0 10px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cols>div{min-width:0}
+@media (max-width:620px){.cols{grid-template-columns:1fr}
+  /* a phone share-sheet PDF snapshots the screen layout, not the print one: no card outline or gutter to show */
+  body{background:var(--panel)} .card{border:none;border-radius:0}}
+ul{margin:6px 0;padding-left:20px}
+li{margin:5px 0}
+.ok{color:var(--ok);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+code,.v{font:13px var(--mono);background:var(--mono-bg);border-radius:4px;padding:1px 6px;white-space:nowrap}
+pre{font:12px/1.5 var(--mono);background:var(--mono-bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow-x:auto;margin:6px 0 10px;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{border-top:1px solid var(--line);padding:7px 10px 7px 0;text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);border-top:none}
+.tl{list-style:none;padding:0;margin:6px 0}
+.tl li{display:flex;gap:12px;margin:7px 0}
+.tl .d{font:600 12.5px var(--mono);color:var(--mut);flex:0 0 86px;padding-top:1px}
+.src{font-size:13px;color:var(--mut)}
+.src a{color:inherit}
+.foot{border-top:1px solid var(--line);padding:12px 22px;font:400 11.5px var(--mono);color:var(--mut);display:flex;flex-wrap:wrap;gap:6px 16px}
+a{color:var(--ink)}
+.num{font-variant-numeric:tabular-nums}
+@media print{
+  @page{margin:0} /* the full bleed the comment below assumes: phones have no "Margins: None" control */
+  /* PDFs are always dark, whatever theme the page is viewed in; print-color-adjust keeps
+     the browser from stripping the backgrounds. Margins "None" + headers off = full bleed. */
+  :root{--bg:#15181b;--panel:#1d2126;--ink:#e8eaec;--mut:#9aa4ad;--line:#333a41;--lane:#e08a8a;--lane-bg:#2b1a1a;--ok:#7dc48e;--bad:#e08a8a;--mono-bg:#23282d}
+  html,body{background:var(--bg)!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  body{padding:0;font-size:12.5px}
+  .top,.cl{display:none}
+  .since{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .card{border:none;max-width:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  a{text-decoration:none;color:inherit}
+  tr,li,pre{break-inside:avoid}
+  h2{break-after:avoid}
+}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <a href="/?view=cards">← Verdict cards</a>
+  <a href="/">Cutsign</a>
+  <button class="pdf" onclick="window.print()">Print / save PDF</button>
+</div>
+
+<div id="since" class="since" hidden></div>
+
+<div class="card">
+  <div class="lane">
+    <span class="tag">Patch now + hunt</span>
+    <span class="tag">Exploited in the wild</span>
+    <span class="tag">CISA KEV · federal due Dec 13</span>
+    <span class="tag">Publicly disclosed · no method published</span>
+    <span class="tag" style="color:var(--mut);border-color:var(--mut)">Fix: Dec 10 out-of-band Windows updates · restart required</span>
+    <span class="asof">as of 2026-12-10</span>
+  </div>
+  <div class="inner">
+    <h1>IIS access-rule bypass, fixed out of band (CVE-2026-105519)</h1>
+    <p class="sub"><span class="v">CVE-2026-105519</span> is a flaw in Microsoft Internet Information Services (IIS) in how two forms of the same path are resolved (CWE-41, improper resolution of path equivalence; CVSS 8.1). A crafted request with no login can get past access restrictions that an application sets in its configuration. Microsoft released a fix on December 10 as an out-of-band Windows update, two days after the regular monthly updates, and says the flaw is publicly disclosed and being exploited. CISA added it to its Known Exploited Vulnerabilities catalog the same day. Microsoft rates it critical and titles it remote code execution; what a successful request reaches depends on the application.</p>
+
+    <div class="cl">
+      <span>On Cutsign:</span>
+      <a href="/?q=CVE-2026-105519">news &amp; updates (live)</a>
+      <a href="/cards/nemesiis-2026.html">same servers, same week: NemesIIS card</a>
+      <a href="/?d=2026-12-09&view=analyst#s-7a1534f9">same week: IIS2Bleed story</a>
+      <span>brief story: none yet (published after the Dec 10 brief)</span>
+    </div>
+
+    <p class="verdict"><b>Verdict: a second emergency update for the same servers in one week — install it now, and treat every application that puts a Forms login and configuration rules in front of sensitive pages as the first to check.</b> Microsoft and CISA both state exploitation, and the federal due date is three days out. The condition is narrower than NemesIIS: Microsoft says a successful request needs an application that uses ASP.NET Forms authentication and configuration-based access restrictions on a protected endpoint. Nothing public says how the request is written, who is using it or since when, so there is no published indicator to search for: the hunt is a review of what unauthenticated clients reached on the protected paths. This update does not replace the December 8 .NET Framework update for NemesIIS; a server needs both.</p>
+
+    <h2>30-second read</h2>
+    <p>Many ASP.NET applications keep visitors out of an admin area, an upload page or a report folder with rules in <code>web.config</code>: a Forms login, plus allow and deny entries for a folder or a page. The rule is matched against the path of the request. Microsoft classes this flaw as improper resolution of path equivalence in IIS and says it lets an unauthenticated request bypass such restrictions. Read together, that means a request can name a protected resource in a form the rule does not catch, and be served without a login. Microsoft has not published the form, and no researcher write-up was found. What follows depends on what sits behind the rule. Microsoft lists the outcomes as exposure of sensitive information, access to protected functionality, denial of service, and in the worst case code execution. Microsoft's attack-complexity rating is high for that reason: the settings are the administrator's choice and are not present in every deployment.</p>
+    <p class="src">How Microsoft's condition reads in configuration terms is this card's interpretation, not Microsoft's wording: "Forms authentication" as <code>&lt;authentication mode="Forms"&gt;</code>, and "configuration-based access restrictions" as <code>&lt;authorization&gt;</code> allow and deny rules, including those inside a <code>&lt;location path="…"&gt;</code> block. Microsoft has not said whether other ways of restricting a path are in scope.</p>
+
+    <h2>Three flaws, two update tracks — December 2026</h2>
+    <table>
+      <tr><th>Flaw</th><th>Component</th><th>Fixed by</th></tr>
+      <tr><td><span class="v">CVE-2026-105519</span> (this card)</td><td>IIS, path resolution</td><td>The <b>December 10 out-of-band Windows update</b> (table below)</td></tr>
+      <tr><td><span class="v">CVE-2026-142748</span> (NemesIIS)</td><td>ASP.NET on .NET Framework, page compilation</td><td>The <b>December 8 .NET Framework update</b> — a separate package. Microsoft's notes for the out-of-band update say it does not carry this fix</td></tr>
+      <tr><td><span class="v">CVE-2026-145705</span> (IIS2Bleed)</td><td>HTTP.sys, range requests</td><td>The December 8 Windows cumulative update, which the December 10 update includes</td></tr>
+    </table>
+    <p class="src">Some news coverage, BleepingComputer among it, says the out-of-band update includes the NemesIIS fix. Microsoft's own update notes say the opposite: the out-of-band update is cumulative for Windows fixes, and the .NET Framework update is installed separately. Follow the update notes.</p>
+
+    <h2>Fixed versions — December 10, 2026</h2>
+    <table>
+      <tr><th>Windows release</th><th>Update (KB number)</th><th>Fixed at OS build</th></tr>
+      <tr><td>Windows Server 2025, including Server Core</td><td><span class="v">KB5143580</span> · hotpatch <span class="v">KB5143588</span></td><td><span class="v">26100.34034</span> · hotpatch <span class="v">26100.33922</span></td></tr>
+      <tr><td>Windows Server 2022, including Server Core</td><td><span class="v">KB5143584</span></td><td><span class="v">20348.6019</span></td></tr>
+      <tr><td>Windows Server 2019, including Server Core; Windows 10 1809</td><td><span class="v">KB5143582</span></td><td><span class="v">17763.9625</span></td></tr>
+      <tr><td>Windows Server 2016, including Server Core; Windows 10 1607</td><td><span class="v">KB5143581</span></td><td><span class="v">14393.9784</span></td></tr>
+      <tr><td>Windows 10 21H2 and 22H2</td><td><span class="v">KB5143583</span></td><td><span class="v">19044.7943</span> and <span class="v">19045.7943</span></td></tr>
+      <tr><td>Windows 11 24H2, 25H2 and 26H2</td><td><span class="v">KB5143579</span> · hotpatch <span class="v">KB5143587</span></td><td><span class="v">26100.10251</span>, <span class="v">26200.10251</span>, <span class="v">26300.10251</span> · hotpatch builds end <span class="v">.10187</span></td></tr>
+      <tr><td>Windows 11 26H1</td><td><span class="v">KB5143578</span></td><td><span class="v">28000.3782</span></td></tr>
+    </table>
+    <p class="src">From Microsoft's Security Update Guide on Dec 10. The standard packages need a restart, and Microsoft states a server is not protected until the restart is complete; the guide marks the hotpatch packages as needing none. <b>Windows Server 2012 and 2012 R2 and Windows 11 23H2 are not in Microsoft's list</b>, and Microsoft has not said whether they are affected: treat an IIS server on one of them as exposed with no listed fix. CERT-EU's advisory names fewer Windows releases than Microsoft's list; the list above is Microsoft's.</p>
+
+    <h2>Interim mitigation — if the update cannot go on today</h2>
+    <ul>
+      <li>Microsoft: the update is the remedy, and configuration changes and perimeter controls are not substitutes</li>
+      <li>Take the application off the internet, or put it behind a VPN or an address allowlist, so that an unauthenticated request cannot arrive at all</li>
+      <li>Where the application is already behind Azure Front Door, Microsoft says a custom WAF rule can block exploitation while the update is deployed. The guidance post did not print the rule's match conditions when checked on Dec 10: get the rule from Microsoft</li>
+      <li>Inferred, not from Microsoft: a page that also checks the user in its own code does not depend on the configuration rule alone. Where a sensitive page can be given that check quickly, it narrows what a bypass reaches. It is not a fix</li>
+    </ul>
+
+    <div class="cols">
+      <div>
+        <h2>Exposed if</h2>
+        <ul>
+          <li class="bad">An IIS server runs a Windows build below the fixed one — or has the update installed and has not restarted</li>
+          <li class="bad">An application on it uses ASP.NET Forms authentication and restricts pages or folders with rules in configuration (Microsoft's stated condition)</li>
+          <li class="bad">Worst where the protected pages can change the server: file upload, template or page editing, user administration, configuration export, anything that runs a command or a query</li>
+          <li class="bad">Internal servers, to anything already inside the network</li>
+          <li class="bad">Vendor products built this way. None has been named publicly; ask the vendor of any IIS-hosted product with its own login page</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Not exposed if</h2>
+        <ul>
+          <li class="ok">The fixed build is installed and the server has restarted since</li>
+          <li class="ok">The server does not run IIS, or the web service (W3SVC) is stopped and disabled</li>
+          <li class="bad">Not a reason to wait: an application outside Microsoft's stated condition. The condition comes from a two-sentence note, the method is unpublished, and the fix is a Windows update for every IIS server. Use the condition to order the work, not to skip it</li>
+          <li class="bad">Not stated by Microsoft: whether applications on ASP.NET Core behind IIS are affected</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>Find the applications that meet the condition</h2>
+    <p class="src">Inferred. A read-only PowerShell listing for an IIS server, run as an administrator: every <code>web.config</code> under a site or application that turns on Forms authentication or carries allow and deny rules. Forms authentication can be set once at the top of a site and apply to every folder below, so a file with rules and no authentication line still counts. Written from the documented configuration format and not run against your servers: check its output against one application you know.</p>
+    <pre>
+Import-Module WebAdministration
+$roots = @(Get-Website | ForEach-Object { $_.physicalPath }) + @(Get-WebApplication | ForEach-Object { $_.PhysicalPath })
+$roots | Sort-Object -Unique | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) } |
+  ForEach-Object { Get-ChildItem -Path $_ -Filter web.config -Recurse -ErrorAction SilentlyContinue } |
+  ForEach-Object {
+    $t = Get-Content -Raw -LiteralPath $_.FullName
+    [pscustomobject]@{
+      File       = $_.FullName
+      FormsAuth  = $t -match '&lt;authentication\s+mode\s*=\s*"Forms"'
+      AccessRule = $t -match '&lt;(allow|deny)\s+(users|roles|verbs)\s*='
+      Location   = $t -match '&lt;location\s+path\s*='
+    }
+  } | Where-Object { $_.FormsAuth -or $_.AccessRule } | Format-Table -AutoSize
+</pre>
+    <p class="src">For each application listed, write down which pages the rules protect and what the most capable of them can do. That list sets the patch order and is the input to hunt 1.</p>
+
+    <h2>Hunt — nothing published yet</h2>
+    <p class="src">As of Dec 10 no vendor or researcher has published a request shape, a log pattern, a file name or an address for this flaw. Microsoft has not said when exploitation began or who is behind it.</p>
+    <ul>
+      <li><b>The question to answer from the web log:</b> did a client with no session get a normal answer from a page that should have sent it to the login form? A protected page normally answers an unauthenticated request with a redirect (302) to the login page or a 401. A 200 with a response size like the real page, and no user recorded, is the lead</li>
+      <li><b>Match on the page, not the folder.</b> A path-equivalence request by definition names the resource in a different form, so the folder part of the logged path may not read the way the rule is written. Search for the file names of the protected pages wherever they appear in a path</li>
+      <li><b>Unusual path forms</b> are the general shape of this weakness class (CWE-41): a trailing dot or space on a path segment, a backslash, a doubled slash, a semicolon, a short 8.3 name with a tilde, the <code>::$DATA</code> stream suffix, and the percent-encoded versions of each. Which of these, if any, this flaw uses is not public. Treat the list as a wide net</li>
+      <li><b>After a bypass, the traces are those of any IIS compromise:</b> the IIS worker <code>w3wp.exe</code> starting a shell or a discovery tool, new script files in a web root, reads of machine keys. The process, file and connection hunts on the <a href="/cards/nemesiis-2026.html">NemesIIS card</a> apply unchanged</li>
+      <li><b>Copy the IIS and HTTPERR logs off the server before the patch restart</b> where there is any doubt. CISA's catalog entry marks forensic triage as required for this flaw</li>
+      <li><b>A repository named for this CVE</b> appeared on a public code-hosting site on Dec 10, hours after the advisory. On reading, its code is the NemesIIS (CVE-2026-142748) request chain under a new name, and nothing in it deals with Forms authentication or access rules. It is not evidence of a public method for this flaw, and it is not linked here</li>
+    </ul>
+
+    <h2>If a hit is confirmed</h2>
+    <ul>
+      <li>Establish what the reached page can do, and read the log for what was asked of it: a download, an upload, a setting changed, an account created</li>
+      <li>Microsoft: on a server running classic ASP.NET on .NET Framework, investigate whether machine keys or other sensitive information were exposed, and rotate compromised keys using its guidance. Stolen keys keep working after the update is installed</li>
+      <li>Microsoft: rotating keys alone does not remove an intruder and does not replace the update. Rotation ends existing sessions and can make data protected with the old key unreadable, and every server in a farm needs the same new key</li>
+      <li>Where code ran on the server, the role-by-role follow-up on the <a href="/cards/nemesiis-2026.html">NemesIIS card</a> applies: what the application's account could read or request, on that server and beyond it</li>
+    </ul>
+
+    <h2>Detection coverage — as of Dec 10</h2>
+    <table>
+      <tr><th>Category</th><th>Vendor</th><th>Status</th></tr>
+      <tr><td>Vendor</td><td><a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519">Microsoft</a> · <a href="https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519">customer guidance</a></td><td><span class="ok">Fixed Dec 10</span> — out-of-band Windows updates, restart required; critical, 8.1, publicly disclosed, exploitation detected; no workaround. The guidance post gives the deployment order (internet-facing first, then servers with sensitive or business-critical applications, then the rest) and the machine-key advice. It does not say where the flaw was disclosed, when exploitation began, who is behind it, or how this flaw relates to NemesIIS, whose advisory it links. BleepingComputer asked Microsoft whether the two are linked and had no answer when its article was published</td></tr>
+      <tr><td rowspan="2">Government</td><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=CVE-2026-105519">CISA KEV</a></td><td><span class="ok">Listed Dec 10</span> — federal due date Dec 13; ransomware use: unknown; forensic triage: yes. The entry repeats Microsoft's condition (Forms authentication and configuration-based access restrictions)</td></tr>
+      <tr><td><a href="https://cert.europa.eu/publications/security-advisories/2026-024/">CERT-EU 2026-024</a></td><td><span class="ok">Updated Dec 10</span> — version 1.1 adds this flaw to its advisory on NemesIIS and IIS2Bleed: install both the Windows and the .NET Framework updates, then check for compromise and rotate keys where exposure cannot be excluded</td></tr>
+      <tr><td>VM scanners</td><td>Qualys · Tenable · Rapid7</td><td><span class="bad">Nothing published</span> found for this CVE on Dec 10, hours after release: no QID, plugin or check located. Their checks for a Windows update usually follow within a day and key on the KB numbers above. Until then, compare the OS build with the table</td></tr>
+      <tr><td rowspan="2">EDR / endpoint</td><td><a href="https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519">Microsoft Defender</a></td><td><span class="ok">Published</span> — Defender Antivirus detection name <span class="v">Exploit:Win32/IISMemLeak.BT</span>, and a list of Defender for Endpoint alert titles for web-shell and IIS-worker behavior. Those alerts describe what happens after a compromise and are not specific to this flaw. The first version of the post listed NemesIIS-related antivirus detections; Microsoft replaced them with this name the same day (BleepingComputer)</td></tr>
+      <tr><td>CrowdStrike · SentinelOne</td><td><span class="bad">Nothing published</span> found for this CVE as of Dec 10. Verify detections in product</td></tr>
+      <tr><td>Attack surface</td><td><a href="https://unit42.paloaltonetworks.com/nemesiis-cve-2026-142748/">Palo Alto Cortex Xpanse</a></td><td>No Unit 42 post on this CVE as of Dec 10. The Unit 42 brief on NemesIIS names the Attack Surface Rule "Microsoft IIS Web Server", which lists internet-exposed IIS servers. It shows exposure only: not patch state, and not whether an application meets this flaw's condition</td></tr>
+      <tr><td rowspan="2">WAF / edge / IDS</td><td><a href="https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519">Azure Front Door</a> · Akamai · Cloudflare · AWS WAF</td><td>Microsoft: a custom WAF rule for applications already behind Azure Front Door, as an interim measure; rule text not in the post. <span class="bad">Nothing published</span> found for this CVE from Akamai, Cloudflare or AWS WAF as of Dec 10. Cloudflare's WAF changelog was read through its Dec 9 emergency release; the rules Akamai and Cloudflare announced that week name NemesIIS (and, for Cloudflare, IIS2Bleed), not this flaw. Emerging Threats open set: nothing found</td></tr>
+      <tr><td>All WAFs</td><td>Inbound only, and only for traffic that passes the edge: a server reachable around it, or from inside, is not covered. With no request shape published, a rule can only be as good as what its vendor was told privately. A stopgap, not the patch</td></tr>
+      <tr><td>Detection content</td><td>Sigma · Elastic detection rules · Splunk security content</td><td><span class="bad">Nothing published</span> — no rule file names this CVE in any of the three repositories (searched Dec 10)</td></tr>
+      <tr><td>Cloud</td><td>Wiz</td><td><span class="bad">Nothing published</span> found for this CVE as of Dec 10</td></tr>
+      <tr><td>MSSP / IR firms</td><td>Huntress · watchTowr · Rapid7 · VulnCheck · GreyNoise</td><td><span class="bad">Nothing published</span> found that reports this flaw from the firm's own telemetry. Their published activity that week is tied to NemesIIS; do not read it across to this flaw</td></tr>
+      <tr><td>Community</td><td>Nuclei</td><td><span class="bad">Nothing published</span> — no template names this CVE (searched Dec 10)</td></tr>
+    </table>
+
+    <div class="cols">
+      <div>
+        <h2>Do now</h2>
+        <ul>
+          <li>Install the December 10 out-of-band Windows update on every IIS server, internet-facing first, restart, then confirm the OS build against the table</li>
+          <li>Confirm the December 8 .NET Framework update is on the same servers: the out-of-band update does not carry the NemesIIS fix</li>
+          <li>List the applications that use Forms authentication with access rules in configuration, and what each protected page can do</li>
+          <li>Where the update cannot go on today: remove exposure or put the application behind a VPN or an allowlist; add the Azure Front Door rule where the application is already behind it</li>
+          <li>Run the hunts below over web logs and process data, as far back as retention allows, on patched servers too</li>
+          <li>Ask the vendor of each IIS-hosted product with its own login page whether it is affected</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Escalation triggers</h2>
+        <ul>
+          <li>A protected page answered a client that had no session → treat as a bypass until the application owner explains it; establish what the page did</li>
+          <li>The reached page can upload, edit, administer or export → incident lane. Keep the web logs; look for new files and accounts from that minute on</li>
+          <li>The IIS worker starts a shell, a discovery tool or a download → incident lane. Isolate before restarting</li>
+          <li>Any sign of machine-key or configuration reads → rotate keys and secrets on every server sharing them</li>
+          <li>A request shape, an indicator or a named actor is published for this flaw → re-run the hunt with it, on servers that were unpatched at the time</li>
+          <li>A server is on a Windows release outside Microsoft's list → isolate it; there is no fix to wait for</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="pubguid" hidden></div>
+
+    <h2>Inferred detections — while you wait</h2>
+    <p class="src">Nothing has been published for this flaw, so every search here is inferred from Microsoft's two-sentence description and from the general shape of the weakness class. Tune them to your data before trusting them, expect the look-alikes noted on each, and anything published later supersedes them. A hit is a reason to look, not proof of compromise. Thirty days is a starting window: Microsoft has not dated the first exploitation, so extend it as far as retention allows.</p>
+    <p><b>Splunk (<code>index=*</code>) / Elastic ES|QL (<code>FROM logs-*</code>)</b> — CIM Web and Endpoint field names for Splunk, ECS for Elastic, Sysmon names for process and file events; tune to your add-on or integration. Replace each <code>&lt;placeholder&gt;</code> with your own values. Whether special characters appear raw or percent-encoded depends on the device that wrote the log.</p>
+    <div class="qs">
+    <pre data-q="spl">
+
+# 1. Web logs: a protected page answered with content and no signed-in user.
+#    &lt;protected-page-patterns&gt; are the file names behind your access rules, with a leading wildcard,
+#    for example "*/manage.aspx". Match the file name: the folder part may be written differently.
+#    Look-alikes: pages the rules deliberately leave open; logs that do not record the user at all.
+
+index=* earliest=-30d@d dest IN (&lt;iis-server-addresses&gt;) uri_path IN (&lt;protected-page-patterns&gt;) status=200 (user="-" OR user="" OR NOT user=*)
+| stats count min(_time) as first_seen max(_time) as last_seen values(http_method) as method values(uri_path) as paths values(bytes_out) as bytes_out by src dest
+| convert ctime(first_seen) ctime(last_seen)
+| sort - count
+
+# 2. Web logs: a path written in an unusual equivalent form and answered with content.
+#    The general class (CWE-41), not a published shape for this flaw: a trailing dot or space on a
+#    segment, a backslash, a stream suffix, a short 8.3 name, a doubled slash, a semicolon.
+#    Look-alikes: doubled slashes and semicolons from ordinary clients; scanners. Read with query 1.
+
+index=* earliest=-30d@d dest IN (&lt;iis-server-addresses&gt;) status=200
+| regex uri_path="(?i)((\.|%2e|%20| )(/|$)|\x5c|%5c|::\$|%3a%3a|~[0-9]|//|;)"
+| stats count min(_time) as first_seen values(uri_path) as paths values(user) as user by src dest
+| convert ctime(first_seen)
+| sort - count
+
+# 3. Process data: the IIS worker starting a shell, a discovery tool or a downloader.
+#    Look-alikes: application health checks and vendor scripts. Baseline per host.
+
+index=* earliest=-30d@d (parent_process_name="w3wp.exe" OR ParentImage="*\\w3wp.exe") (process_name IN ("cmd.exe","powershell.exe","pwsh.exe","whoami.exe","hostname.exe","ipconfig.exe","tasklist.exe","netstat.exe","net.exe","net1.exe","route.exe","findstr.exe","certutil.exe","bitsadmin.exe","reg.exe"))
+| stats count min(_time) as first_seen values(process) as command_lines by host process_name
+| convert ctime(first_seen)
+
+# 4. Sysmon EID 11: page, handler or configuration files created on a web server, by any process.
+#    Look-alikes: deployments and content publishing. Compare with the change record for that day.
+
+index=* earliest=-30d@d EventCode=11 (TargetFilename="*.aspx" OR TargetFilename="*.ashx" OR TargetFilename="*.asmx" OR TargetFilename="*.cshtml" OR TargetFilename="*\\web.config") NOT TargetFilename="*\\Temporary ASP.NET Files\\*"
+| stats count min(_time) as first_seen values(Image) as writer by host TargetFilename
+| convert ctime(first_seen)
+| sort first_seen
+
+# 5. Any process: reads of machine keys from configuration files or the registry.
+
+index=* earliest=-30d@d ("machineKey" OR "AutoGenKeys") (process_name="findstr.exe" OR process_name="reg.exe" OR process_name="cmd.exe" OR process_name="powershell.exe")
+| stats count min(_time) as first_seen values(process) as command_lines by host user
+| convert ctime(first_seen)
+
+</pre>
+    <pre data-q="esql">
+
+// 1. Web logs: a protected page answered with content and no signed-in user.
+//    &lt;protected-page-regex&gt; matches the file names behind your access rules anywhere in the path,
+//    for example ".*/(manage|upload)\\.aspx". Match the file name: the folder part may differ.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 30 days AND CIDR_MATCH(destination.ip, "&lt;iis-server-range&gt;") AND url.path RLIKE "&lt;protected-page-regex&gt;" AND http.response.status_code == 200 AND (user.name IS NULL OR user.name == "-")
+| STATS hits = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), method = VALUES(http.request.method), paths = VALUES(url.path), bytes_out = VALUES(http.response.body.bytes) BY source.ip, destination.ip
+| SORT hits DESC
+
+// 2. Web logs: a path written in an unusual equivalent form and answered with content.
+//    The general class (CWE-41), not a published shape for this flaw. Read with query 1.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 30 days AND CIDR_MATCH(destination.ip, "&lt;iis-server-range&gt;") AND http.response.status_code == 200 AND (url.path RLIKE ".*(\\.|%2[eE]|%20| )(/.*)?" OR url.path RLIKE ".*(\\\\|%5[cC]|::\\$|%3[aA]%3[aA]|\\~[0-9]|//|;).*")
+| STATS hits = COUNT(*), first_seen = MIN(@timestamp), paths = VALUES(url.path), user = VALUES(user.name) BY source.ip, destination.ip
+| SORT hits DESC
+
+// 3. Process data: the IIS worker starting a shell, a discovery tool or a downloader.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 30 days AND process.parent.name == "w3wp.exe" AND process.name IN ("cmd.exe", "powershell.exe", "pwsh.exe", "whoami.exe", "HOSTNAME.EXE", "hostname.exe", "ipconfig.exe", "tasklist.exe", "NETSTAT.EXE", "netstat.exe", "net.exe", "net1.exe", "ROUTE.EXE", "route.exe", "findstr.exe", "certutil.exe", "bitsadmin.exe", "reg.exe")
+| STATS starts = COUNT(*), first_seen = MIN(@timestamp), command_lines = VALUES(process.command_line) BY host.name, process.name
+
+// 4. Sysmon EID 11: page, handler or configuration files created on a web server, by any process.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 30 days AND event.code == "11" AND (file.path LIKE "*.aspx" OR file.path LIKE "*.ashx" OR file.path LIKE "*.asmx" OR file.path LIKE "*.cshtml" OR file.path LIKE "*\\\\web.config") AND NOT file.path LIKE "*\\\\Temporary ASP.NET Files\\\\*"
+| STATS writes = COUNT(*), first_seen = MIN(@timestamp), writer = VALUES(process.executable) BY host.name, file.path
+| SORT first_seen ASC
+
+// 5. Any process: reads of machine keys from configuration files or the registry.
+
+FROM logs-*
+| WHERE @timestamp >= NOW() - 30 days AND process.name IN ("findstr.exe", "reg.exe", "cmd.exe", "powershell.exe") AND (process.command_line LIKE "*machineKey*" OR process.command_line LIKE "*AutoGenKeys*")
+| STATS hits = COUNT(*), first_seen = MIN(@timestamp), command_lines = VALUES(process.command_line) BY host.name, user.name
+
+</pre>
+    </div>
+
+    <h2>Timeline</h2>
+    <ul class="tl">
+      <li><span class="d">Oct 5</span><span>The CVE id is reserved (CVE record). That dates the id, not necessarily the report to Microsoft</span></li>
+      <li><span class="d">Dec 8</span><span>Microsoft's monthly updates fix NemesIIS (CVE-2026-142748, .NET Framework) and IIS2Bleed (CVE-2026-145705, HTTP.sys). This flaw is not among them</span></li>
+      <li><span class="d">Dec 9</span><span>CISA lists NemesIIS in the KEV catalog as exploitation of it spreads</span></li>
+      <li><span class="d">Dec 10</span><span>Microsoft publishes CVE-2026-105519 and out-of-band Windows updates for it, stating public disclosure and active exploitation, with a customer guidance post. The post first lists NemesIIS-related Defender detections and is corrected the same day (BleepingComputer)</span></li>
+      <li><span class="d">Dec 10</span><span>CISA adds the flaw to the KEV catalog, federal due date Dec 13; CERT-EU updates advisory 2026-024 to include it</span></li>
+      <li><span class="d">Dec 10</span><span>This card issued. No method, indicator or scanner check had been published</span></li>
+    </ul>
+
+    <h2>Sources</h2>
+    <p class="src">
+      <a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519">Microsoft — Security Update Guide, CVE-2026-105519</a> ·
+      <a href="https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519">Microsoft — customer guidance for the out-of-band IIS update</a> ·
+      <a href="https://support.microsoft.com/help/5143584">Microsoft — KB5143584 update notes (Windows Server 2022)</a> ·
+      <a href="https://www.cve.org/CVERecord?id=CVE-2026-105519">CVE record — CVE-2026-105519</a> ·
+      <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-105519">NVD — CVE-2026-105519</a> ·
+      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=CVE-2026-105519">CISA — KEV catalog</a> ·
+      <a href="https://cert.europa.eu/publications/security-advisories/2026-024/">CERT-EU — 2026-024, version 1.1</a> ·
+      <a href="https://www.bleepingcomputer.com/news/security/microsoft-releases-emergency-patch-for-new-iis-zero-day-exploited-in-attacks/">BleepingComputer — report</a> ·
+      <a href="https://cwe.mitre.org/data/definitions/41.html">MITRE — CWE-41, improper resolution of path equivalence</a> ·
+      <a href="https://www.microsoft.com/en-us/security/blog/2025/02/06/code-injection-attacks-using-publicly-disclosed-asp-net-machine-keys/">Microsoft — exposed ASP.NET machine keys</a> ·
+      <a href="https://learn.microsoft.com/en-us/aspnet/web-forms/overview/older-versions-security/introduction/an-overview-of-forms-authentication-cs">Microsoft Learn — Forms authentication overview</a> ·
+      <a href="https://learn.microsoft.com/en-us/aspnet/web-forms/overview/older-versions-security/membership/user-based-authorization-cs">Microsoft Learn — URL authorization rules</a> ·
+      <a href="https://unit42.paloaltonetworks.com/nemesiis-cve-2026-142748/">Unit 42 — NemesIIS brief (Xpanse rule)</a> ·
+      <a href="https://developers.cloudflare.com/changelog/product/waf/">Cloudflare — WAF changelog</a>
+    </p>
+  </div>
+  <div class="foot">
+    <span>Public OSINT only — contains no internal data</span>
+    <span>Marcus Liberto · <a href="https://github.com/megamegamega/cutsign">source</a></span>
+    <span>Lane and triggers per CIRT triage-flow draft</span>
+    <span>Tracked story: none yet</span>
+  </div>
+</div>
+<script>
+// Live from the pipeline: (1) stories newer than this card's as-of date; (2) published
+// detection guidance stored for the matching stories. New guidance the pipeline extracts
+// appears here without re-issuing the card; published content supersedes inferred queries.
+(async () => {
+  const AS_OF = '2026-12-10', QUERY = 'CVE-2026-105519';
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let stories = [];
+  try {
+    const d = await (await fetch('/?q=' + encodeURIComponent(QUERY) + '&format=json')).json();
+    stories = d.stories || [];
+  } catch { return; }
+  const newer = stories.filter((s) => s.brief_date && s.brief_date > AS_OF);
+  if (newer.length) {
+    const el = document.getElementById('since');
+    el.innerHTML = '<b>Since this card</b> \u2014 verdict is as of ' + AS_OF + '; newer pipeline coverage:<ul>'
+      + newer.map((s) => '<li><a href="/?d=' + encodeURIComponent(s.brief_date) + '&view=analyst#s-' + esc(s.id.slice(0, 8)) + '">' + esc(s.brief_date) + '</a> \u2014 ' + esc(s.title) + '</li>').join('') + '</ul>';
+    el.hidden = false;
+  }
+  try {
+    const ids = new Set(stories.map((s) => s.id));
+    const days = [...new Set(stories.map((s) => s.brief_date).filter(Boolean))].sort().reverse().slice(0, 6);
+    const seen = new Set(); const out = [];
+    for (const day of days) {
+      const a = await (await fetch('/?view=agent&format=json&d=' + encodeURIComponent(day))).json();
+      for (const s of a.stories || []) {
+        if (!ids.has(s.id)) continue;
+        for (const g of s.detection_guidance || []) {
+          const k = (g.text || '').slice(0, 80);
+          if (!k || seen.has(k)) continue; seen.add(k);
+          out.push({ day, g });
+        }
+      }
+    }
+    if (!out.length) return;
+    const el = document.getElementById('pubguid');
+    el.innerHTML = '<h2>Published detection guidance \u2014 live from the pipeline (' + out.length + ')</h2>'
+      + '<p class="src">Pulled on page load from the stored stories matching \u201c' + esc(QUERY) + '\u201d. New guidance the pipeline extracts lands here without re-issuing the card; published content supersedes the inferred queries below. Query text is raw (not defanged), ready to run.</p>'
+      + out.map(({ day, g }) => '<p class="src">' + (g.publisher_tier ? 'tier ' + esc(g.publisher_tier) + ' \u00b7 ' : '') + 'as of ' + esc(day)
+        + (g.url ? ' \u00b7 <a href="' + esc(g.url) + '">source</a>' : '') + '</p><pre>' + esc(g.text || '') + '</pre>').join('');
+    el.hidden = false;
+  } catch {}
+})();
+</script>
+<script src="/cards/lifecycle.js" defer></script>
+<script src="/cards/qswitch.js" defer></script>
+</body>
+</html>

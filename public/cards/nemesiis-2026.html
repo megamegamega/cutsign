@@ -106,6 +106,7 @@ a{color:var(--ink)}
       <a href="/?d=2026-12-09&view=analyst#s-04bdbda8">NemesIIS story 12-09</a>
       <a href="/?q=CVE-2026-142748">news &amp; updates (live)</a>
       <a href="/?d=2026-12-09&view=analyst#s-7a1534f9">separate flaw, same week: IIS2Bleed story</a>
+      <a href="/cards/iis-access-bypass-2026.html">separate flaw, Dec 10 out-of-band update: CVE-2026-105519 card</a>
     </div>
 
     <p class="verdict"><b>Verdict: an emergency patch and a hunt on the same day — a server that was reachable and unpatched since December 8 is checked for compromise, not only updated.</b> The flaw is in the platform, so every site on a vulnerable server is in scope, including products that ship on it. The request needs no credentials, the exploit is public, and five firms report attacks, some of which ended in remote-access tools, coin miners, privilege-escalation tools and searches for stored secrets. Patching closes the door and does nothing about what already ran: ASP.NET machine keys and any secret the application account can read stay valid after the update, so a confirmed hit means rotating them. Status codes do not tell success from failure (Huntress, Blackpoint).</p>
