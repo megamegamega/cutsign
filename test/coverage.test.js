@@ -9,7 +9,7 @@ import {
   feedItems, matchItems, qids, rapid7Flags, redhatSummary, nvdSummary, etSids, coverageTerms,
   checkCoverage, diffCoverage, coverageStale, staleDiscovered, coverageTable, RECHECK_MS, ghFailure, ghTerm, aliases,
   NUCLEI_FOLDERS, nucleiTemplates, NUCLEI_ADVICE, nvdVendorAdvisories,
-  nameRule, nameNote, subjectTerms, vendorHost, vendorLink, COVERAGE_V,
+  nameRule, nameNote, subjectTerms, vendorHost, vendorLink, COVERAGE_V, xpanseRule,
 } from '../lib/coverage.js';
 import { draftBody } from '../lib/carddraft.js';
 
@@ -545,4 +545,55 @@ test('the vendor row: the affected vendor\'s own site is told by its name in the
   const cov = await checkCoverage({ cves: [], terms: T, sources: ['https://news.example.test/a', 'https://www.cisa.gov/news-events/alerts/x', links[0], links[2]], fetchImpl: fakeNet(), githubToken: '', now, ...quick });
   assert.deepEqual([byId(cov, 'vendor').status, byId(cov, 'vendor').url], ['published', links[2]]);
   assert.match(byId(cov, 'vendor').detail, /^the vendor's own page among the card's sources: /);
+});
+
+test('Cortex Xpanse: the row reads the Attack Surface Rule from the Unit 42 post that names the campaign; the product in a page menu is not a finding; a rule once read stays (2026-12-09)', async () => {
+  const menu = '<nav><a>Cortex XDR</a><a>Cortex Xpanse</a></nav>';
+  const brief = `<html>${menu}<script>var x = "the Wrong Thing Attack Surface Rule";</script><p>Customers can enable alerting on this risk by ensuring that the <b>Widgetry&nbsp;Web Server</b> Attack Surface Rule is enabled in Cortex Xpanse.</p></html>`;
+  assert.equal(xpanseRule(brief), 'Widgetry Web Server');
+  assert.equal(xpanseRule(`<html>${menu}<p>Cortex Xpanse counted 1,200 exposed servers.</p></html>`), null, 'the product named without a rule');
+  assert.equal(xpanseRule(`${menu}<p>ensure that the Widgetry Gateway and Widgetry VPN Attack Surface Rules are enabled</p>`), 'Widgetry Gateway and Widgetry VPN');
+  assert.equal(xpanseRule(`${menu}<p>An Attack Surface Rule for this exists.</p>`), '', 'a rule stated in a shape this cannot read');
+  assert.equal(xpanseRule(''), null);
+
+  const base = fakeNet();
+  const post = 'https://unit42.paloaltonetworks.com/widget2shell/';
+  const world = ({ feed = [{ title: `Threat Brief: Widget2Shell (${CVE})`, link: post }], page = brief, pageStatus = 200 } = {}) => {
+    const asked = [];
+    const net = async (url, opts = {}) => {
+      const u = String(url);
+      if (u === post) { asked.push(u); return new Response(page, { status: pageStatus, headers: { 'content-type': 'text/html' } }); }
+      if (u.includes('unit42')) return new Response(rss(feed), { status: 200, headers: { 'content-type': 'application/rss+xml' } });
+      return base(url, opts);
+    };
+    return { net, asked };
+  };
+  const a = world();
+  const cov = await checkCoverage({ cves: [CVE], terms: ['Widget2Shell'], fetchImpl: a.net, githubToken: '' });
+  const row = byId(cov, 'xpanse');
+  assert.equal(row.status, 'published'); assert.equal(row.category, 'Attack surface'); assert.equal(row.name, 'Palo Alto Cortex Xpanse'); assert.equal(row.url, post);
+  assert.equal(row.detail, `Attack Surface Rule "Widgetry Web Server", named in the Unit 42 post: Threat Brief: Widget2Shell (${CVE})`);
+  assert.deepEqual(a.asked, [post], 'one page, the matching post');
+  const lanes = cov.lanes.map((l) => l.category);
+  assert.ok(lanes.indexOf('Attack surface') > lanes.indexOf('VM scanners') && lanes.indexOf('Attack surface') < lanes.lastIndexOf('EDR / endpoint VM'), 'listed after the scanners');
+
+  // a post that names the campaign and no rule: nothing found, and it says which post was read
+  const none = await checkCoverage({ cves: [CVE], terms: ['Widget2Shell'], fetchImpl: world({ page: `<html>${menu}<p>Patch now.</p></html>` }).net, githubToken: '' });
+  assert.equal(byId(none, 'xpanse').status, 'nothing found'); assert.match(byId(none, 'xpanse').detail, /^the Unit 42 post names no Xpanse Attack Surface Rule: Threat Brief/);
+  // no post at all: no page is fetched
+  const b = world({ feed: [{ title: 'Something else', link: 'https://unit42.paloaltonetworks.com/else/' }] });
+  const quiet = await checkCoverage({ cves: [CVE], terms: ['Widget2Shell'], fetchImpl: b.net, githubToken: '' });
+  assert.equal(byId(quiet, 'xpanse').status, 'nothing found'); assert.match(byId(quiet, 'xpanse').detail, /^no Unit 42 post names it among the feed's 1 newest items/); assert.deepEqual(b.asked, []);
+  // the brief has left the 15-post feed: the rule read earlier stays, and nothing reports a change
+  const later = await checkCoverage({ cves: [CVE], terms: ['Widget2Shell'], fetchImpl: b.net, githubToken: '', prev: cov });
+  assert.deepEqual(byId(later, 'xpanse'), row);
+  assert.ok(!diffCoverage(cov, later).some((x) => /Xpanse/.test(x)));
+  // the post could not be read: a failed check, not a finding
+  const down = await checkCoverage({ cves: [CVE], terms: ['Widget2Shell'], fetchImpl: world({ pageStatus: 503 }).net, githubToken: '' });
+  assert.equal(byId(down, 'xpanse').status, 'check failed'); assert.equal(byId(down, 'xpanse').detail, 'Unit 42 post: HTTP 503');
+  // a link off Unit 42's site is not fetched
+  const off = await checkCoverage({ terms: ['Widgetry'], fetchImpl: fakeNet(), githubToken: '' });
+  assert.equal(byId(off, 'unit42').status, 'published'); assert.equal(byId(off, 'xpanse').status, 'not checkable');
+  // a row that is new on a card is not announced as a change
+  assert.deepEqual(diffCoverage({ ...cov, lanes: cov.lanes.filter((l) => l.id !== 'xpanse') }, cov).filter((x) => /Xpanse/.test(x)), []);
 });
