@@ -174,13 +174,13 @@ a.c{color:var(--link)}
 .pbar{display:flex;justify-content:flex-end;margin:12px 0 -4px}
 .pdf{font:600 12px/1 inherit;padding:6px 12px;border-radius:999px;border:1px solid var(--chip-line);background:var(--chip);color:var(--text);cursor:pointer}
 .pdf:hover{border-color:var(--acc);color:var(--acc)}
-.sub{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:22px 0 10px;font-size:13px}
-.sub label{display:block;margin-bottom:6px}
-.sub div{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
-.sub input[type=email]{flex:1 1 220px;min-width:0;background:var(--panel2);border:1px solid var(--chip-line);border-radius:8px;color:var(--text);font:13px var(--mono);padding:6px 10px;outline:none}
-.sub input[type=email]:focus{border-color:var(--acc)}
-.sub button{font:600 12px/1 inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:var(--bg);cursor:pointer}
-.sub .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+form.sub{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:22px 0 10px;font-size:13px}
+form.sub label{display:block;margin-bottom:6px}
+form.sub div{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
+form.sub input[type=email]{flex:1 1 220px;min-width:0;background:var(--panel2);border:1px solid var(--chip-line);border-radius:8px;color:var(--text);font:13px var(--mono);padding:6px 10px;outline:none}
+form.sub input[type=email]:focus{border-color:var(--acc)}
+form.sub button{font:600 12px/1 inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:var(--bg);cursor:pointer}
+form.sub .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 /* Shodan counts under each exposure query (lib/exposure.js countHtml): the number is the thing to see */
 .cnt{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin:6px 0 0;font-size:12.5px;color:var(--mut)}
 .cnt .num{font-weight:800;font-size:19px;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);border-radius:7px;padding:4px 9px}
@@ -193,7 +193,7 @@ a.c{color:var(--link)}
 @media print{
   @page{margin:0}
   html,body{background:var(--bg)!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  header.top,footer,.tabs,.search,.nav,.pbar,.sub{display:none!important}
+  header.top,footer,.tabs,.search,.nav,.pbar,form.sub{display:none!important}
   main{max-width:none;padding:14px 18px}
   body{font-size:12.5px}
   .card,pre,.ch,.c{print-color-adjust:exact;-webkit-print-color-adjust:exact}

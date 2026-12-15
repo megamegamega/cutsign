@@ -272,7 +272,13 @@ test('wiring: the sign-up form is on the daily page a visitor lands on, the card
   assert.match(form, /^<form class="sub" method="post" action="\/api\/subscribe">/);
   assert.ok(form.includes('name="website"') && form.includes('class="hp"'), 'the honeypot field');
   // never printed, and laid out by the site's own style
-  assert.match(page, /@media print\{[\s\S]*?\.sub\{display:none!important\}|@media print\{[\s\S]*?,\.sub\{display:none!important\}/);
+  assert.match(page, /@media print\{[\s\S]*?,form\.sub\{display:none!important\}/);
+  // the form's style is the form's alone: the line under a page's heading has the same class name
+  // (p.sub in .hero) and is neither boxed by it nor dropped from a printed page
+  assert.ok(page.includes('.hero .sub{margin:4px 0 0;color:var(--mut);font-size:13px}'));
+  const css = page.slice(page.indexOf('const STYLE = `'), page.indexOf('@media (max-width:600px)'));
+  assert.ok(css.length > 1000, 'the style block was found');
+  for (const rule of css.match(/(^|[\n,}])[^{}\n]*\.sub[^{}]*\{/g) || []) assert.ok(/form\.sub|\.hero \.sub/.test(rule), rule.trim());
   // a hand-written card is a static file: its script adds the same form, posting to the same place
   const life = readFileSync(new URL('../public/cards/lifecycle.js', import.meta.url), 'utf8');
   assert.ok(life.includes("f.action = '/api/subscribe'") && life.includes('name="email"') && life.includes('name="website"'));
