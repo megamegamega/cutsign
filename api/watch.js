@@ -10,6 +10,7 @@
 //   GET /api/watch?h=NN   Authorization: Bearer $CRON_SECRET
 
 import { supabaseStore } from '../lib/db.js';
+import { sharedCardRows } from '../lib/cardrows.js';
 import { runWatchTick, ensureWatches, openMissingWatches } from '../lib/watch.js';
 import { authorized } from '../lib/auth.js';
 import { postDiscord } from '../lib/discord.js';
@@ -32,7 +33,8 @@ export default async function handler(req, res) {
   if (!authorized(req)) { res.statusCode = 401; return res.json({ ok: false }); }
   if (process.env.PAUSED === '1') return res.json({ ok: true, paused: true });
   try {
-    const store = supabaseStore();
+    // the tick's steps share one read of the live cards while nothing has written a card (lib/cardrows.js)
+    const store = sharedCardRows(supabaseStore());
     // one-time: start watches for stories deep-read in recent runs (normally a daily run does this)
     if (new URL(req.url, 'http://x').searchParams.get('backfill') === '1') {
       const made = { watches_created: 0, watches_extended: 0 };
@@ -181,8 +183,9 @@ export default async function handler(req, res) {
     const coverage = await coverageOnlySweep(store, { deadline: started + 200_000 });
     mark('coverage');
     mark('end');
-    console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich })}`);
-    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, relink, catchup, stranded, enrich, seconds: secs });
+    const cardRows = store.cardRowReads ? store.cardRowReads() : null; // null: sharing is switched off
+    console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich, card_rows: cardRows })}`);
+    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, relink, catchup, stranded, enrich, card_rows: cardRows, seconds: secs });
   } catch (e) {
     // before migration 0002 is applied the tables don't exist — skip quietly instead of alerting on every tick
     if (/watch(es|_events)/.test(String(e?.message)) && /does not exist|could not find|schema cache/i.test(String(e?.message))) {
