@@ -960,7 +960,10 @@ async function render(req, res) {
     const jump = view === 'ciso' ? '<p class="s" style="margin:10px 0 0"><a href="#cards">↓ Jump to brief cards</a></p>'
       : view === 'analyst' ? '<p class="s" style="margin:10px 0 0"><a href="#brief">↓ Jump to brief</a></p>' : '';
     const body = view === 'ciso' ? cisoBody(d) : view === 'agent' ? agentBody(d, days) : analystBody();
-    const inner = `${noDay}${hero}${jump}${strip}<div class="w">${body}</div>`;
+    // the sign-up form, where most visitors land (the Cards list and every card page carry it too): under the
+    // day's counts and above everything long, so it is seen without scrolling. The Agent view is for machines.
+    const signUp = view === 'agent' ? '' : subscribeForm();
+    const inner = `${noDay}${hero}${jump}${signUp}${strip}<div class="w">${body}</div>`;
     const viewTag = view === 'ciso' ? ' — CISO view' : view === 'agent' ? ' — Agent view' : '';
     return res.status(200).send(doc(`Cutsign — ${d.date}${viewTag}`, tabs + searchForm('') + nav, inner, foot));
   } catch (e) {

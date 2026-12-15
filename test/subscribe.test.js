@@ -257,6 +257,27 @@ test('Discord hears of a sign-up and of a confirmation: the address masked, the 
   assert.equal(discord.at(-1), 'Cutsign ✉ subscription confirmed: `t…@example.test` (link opened from location unknown).');
 });
 
+test('wiring: the sign-up form is on the daily page a visitor lands on, the cards list and every card page', () => {
+  const page = readFileSync(new URL('../api/page.js', import.meta.url), 'utf8');
+  // the daily page: the CISO view (the site's root) and the Analyst view, under the day's counts and above the
+  // long parts (the developments since the brief, the brief itself); not the Agent view
+  assert.ok(page.includes("const signUp = view === 'agent' ? '' : subscribeForm();"));
+  assert.ok(page.includes('const inner = `${noDay}${hero}${jump}${signUp}${strip}<div class="w">${body}</div>`;'));
+  // the cards list, and an AI-published card's page
+  assert.ok(page.includes('<div class="w">${subscribeForm()}${partsHtml}</div>'));
+  assert.equal(page.split('subscribeForm()').length - 1, 3, 'daily page, cards list, AI card page');
+  // one form a page: its field has one id
+  const form = subscribeForm();
+  assert.equal(form.split('id="sub-e"').length - 1, 1);
+  assert.match(form, /^<form class="sub" method="post" action="\/api\/subscribe">/);
+  assert.ok(form.includes('name="website"') && form.includes('class="hp"'), 'the honeypot field');
+  // never printed, and laid out by the site's own style
+  assert.match(page, /@media print\{[\s\S]*?\.sub\{display:none!important\}|@media print\{[\s\S]*?,\.sub\{display:none!important\}/);
+  // a hand-written card is a static file: its script adds the same form, posting to the same place
+  const life = readFileSync(new URL('../public/cards/lifecycle.js', import.meta.url), 'utf8');
+  assert.ok(life.includes("f.action = '/api/subscribe'") && life.includes('name="email"') && life.includes('name="website"'));
+});
+
 test('wiring: the subscribe endpoint passes the request\'s rough location to both the sign-up and the confirmation', () => {
   const src = readFileSync(new URL('../api/subscribe.js', import.meta.url), 'utf8');
   assert.match(src, /subscribe\(store, \{ email: f\.email, honeypot: f\.website, geo: roughGeo\(req\.headers\) \}\)/);
