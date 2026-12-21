@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Samba December 2026 security releases — Cutsign verdict card</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one verdict card — lane banner up top, then exposure/action columns that stack on phones. */
+:root{
+  --bg:#f4f5f3; --panel:#ffffff; --ink:#1c2024; --mut:#5c6670; --line:#d9dde0;
+  --lane:#9a3232; --lane-bg:#fbe9e9; --ok:#2e6e3e; --bad:#a33232; --mono-bg:#eef0ee;
+  --disp:'Libre Franklin',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#15181b; --panel:#1d2126; --ink:#e8eaec; --mut:#9aa4ad; --line:#333a41;
+  --lane:#e08a8a; --lane-bg:#2b1a1a; --ok:#7dc48e; --bad:#e08a8a; --mono-bg:#23282d; color-scheme:dark;
+}}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--disp);margin:0;
+  padding:20px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+.top{max-width:880px;margin:0 auto 12px;display:flex;align-items:center;gap:16px;font:600 12px var(--mono)}
+.top a{color:var(--mut);text-decoration:none}
+.top a:hover{color:var(--ink)}
+.top .pdf{margin-left:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:600 12px var(--mono);padding:6px 12px;cursor:pointer}
+.top .pdf:hover{border-color:var(--lane)}
+.since{max-width:880px;margin:0 auto 12px;background:var(--lane-bg);border:1px solid var(--line);border-left:3px solid var(--lane);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13px}
+.since ul{margin:4px 0 0;padding-left:18px}
+.card{max-width:880px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lane{background:var(--lane-bg);border-bottom:1px solid var(--line);padding:14px 22px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline}
+.lane .tag{font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--lane);border:1.5px solid var(--lane);border-radius:4px;padding:5px 9px}
+.lane .asof{font:400 12px var(--mono);color:var(--mut);margin-left:auto}
+.inner{padding:20px 22px}
+h1{font:800 26px/1.15 var(--disp);margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 14px;font-size:14px}
+.cl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.cl a,.cl span{font:600 11.5px var(--mono);border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--ink);text-decoration:none}
+.cl a:hover{border-color:var(--lane)}
+.cl span{color:var(--mut);border-style:dashed}
+.verdict{font-size:16.5px;line-height:1.5;border-left:3px solid var(--lane);padding:2px 0 2px 14px;margin:0 0 22px}
+.verdict b{font-weight:800}
+h2{font:800 12px/1 var(--disp);letter-spacing:.11em;text-transform:uppercase;color:var(--mut);border-top:1px solid var(--line);padding-top:16px;margin:22px 0 10px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cols>div{min-width:0}
+@media (max-width:620px){.cols{grid-template-columns:1fr}
+  /* a phone share-sheet PDF snapshots the screen layout, not the print one: no card outline or gutter to show */
+  body{background:var(--panel)} .card{border:none;border-radius:0}}
+ul{margin:6px 0;padding-left:20px}
+li{margin:5px 0}
+.ok{color:var(--ok);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+code,.v{font:13px var(--mono);background:var(--mono-bg);border-radius:4px;padding:1px 6px;white-space:nowrap}
+/* distro package revisions are long: inside a table they may break, so a phone does not clip the row */
+td .v,td code{white-space:normal;overflow-wrap:anywhere}
+pre{font:12px/1.5 var(--mono);background:var(--mono-bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow-x:auto;margin:6px 0 10px;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{border-top:1px solid var(--line);padding:7px 10px 7px 0;text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);border-top:none}
+.tl{list-style:none;padding:0;margin:6px 0}
+.tl li{display:flex;gap:12px;margin:7px 0}
+.tl .d{font:600 12.5px var(--mono);color:var(--mut);flex:0 0 86px;padding-top:1px}
+.src{font-size:13px;color:var(--mut)}
+.src a{color:inherit}
+.foot{border-top:1px solid var(--line);padding:12px 22px;font:400 11.5px var(--mono);color:var(--mut);display:flex;flex-wrap:wrap;gap:6px 16px}
+a{color:var(--ink)}
+.num{font-variant-numeric:tabular-nums}
+@media print{
+  @page{margin:0} /* the full bleed the comment below assumes: phones have no "Margins: None" control */
+  /* PDFs are always dark, whatever theme the page is viewed in; print-color-adjust keeps
+     the browser from stripping the backgrounds. Margins "None" + headers off = full bleed. */
+  :root{--bg:#15181b;--panel:#1d2126;--ink:#e8eaec;--mut:#9aa4ad;--line:#333a41;--lane:#e08a8a;--lane-bg:#2b1a1a;--ok:#7dc48e;--bad:#e08a8a;--mono-bg:#23282d}
+  html,body{background:var(--bg)!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  body{padding:0;font-size:12.5px}
+  .top,.cl{display:none}
+  .since{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .card{border:none;max-width:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  a{text-decoration:none;color:inherit}
+  tr,li,pre{break-inside:avoid}
+  h2{break-after:avoid}
+}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <a href="/?view=cards">← Verdict cards</a>
+  <a href="/">Cutsign</a>
+  <button class="pdf" onclick="window.print()">Print / save PDF</button>
+</div>
+
+<div id="since" class="since" hidden></div>
+
+<div class="card">
+  <div class="lane">
+    <span class="tag">Patch now + mitigate</span>
+    <span class="tag" style="color:var(--mut);border-color:var(--mut)">No exploitation reported</span>
+    <span class="tag" style="color:var(--mut);border-color:var(--mut)">Not in KEV</span>
+    <span class="tag" style="color:var(--mut);border-color:var(--mut)">No public exploit code found</span>
+    <span class="tag">Red Hat · SUSE · NAS fixes pending</span>
+    <span class="asof">as of 2026-12-21</span>
+  </div>
+  <div class="inner">
+    <h1>Samba December fixes: a memory leak without a login on every server, and domain takeover on AD domain controllers</h1>
+    <p class="sub">Samba 4.25.4, 4.24.11 and 4.23.15 (December 17) fix 15 flaws; 4.25.3, 4.24.10 and 4.23.14 (December 10) fixed four more. Two are scored 9.8 by Samba and need no login: <span class="v">CVE-2026-125632</span>, where the service-control RPC service (svcctl) returns server memory to an anonymous SMB session on <b>every server role</b> in the default configuration, and <span class="v">CVE-2026-135113</span>, a heap overflow in the LDAP server of an Active Directory domain controller that Samba says may allow code execution as root. Four more let a low-privilege account take over a Samba domain, and one (<span class="v">CVE-2026-120972</span>, 9.8) lets an attacker who can relay or replay a user's login act as that user on any Samba file server. <b>No report of exploitation from a primary source found as of Dec 21</b>: one news site says the leak is exploited and names no source; Samba's advisories do not say so, and none of the 19 CVEs is in CISA's KEV catalog as of the Dec 18 release. No public exploit code found for the December 17 set.</p>
+
+    <div class="cl">
+      <span>On Cutsign:</span>
+      <a href="/?q=Samba">news &amp; updates (live)</a>
+      <span>no pipeline story yet</span>
+    </div>
+
+    <p class="verdict"><b>Verdict: patch every Samba server outside the normal cycle, domain controllers first; until a fixed package is running, close the anonymous route and keep SMB, LDAP and Kerberos off untrusted networks.</b> The leak is reachable without a login on file servers, domain members and domain controllers alike, and the people who reported it showed Samba that the leaked memory can hold password hashes, the domain controller's own machine password and SMB session keys. The LDAP overflow has no workaround. Four logic flaws turn any computer account, or any domain user, into a domain administrator. What tempers it: nobody credible reports attacks, no exploit code is public, and the memory-corruption routes are hard and tied to the exact build. What does not: Samba credits eight separate reports for the leak alone, some of them made with AI tools, so finding it again is cheap. The gap is the supply chain. Red Hat, SUSE, Debian 12 and every NAS vendor checked have not shipped the December 17 fixes, and Samba is inside many storage products. The leak leaves no log line of its own, so hunting means watching for what an attacker does with the stolen secrets.</p>
+
+    <h2>30-second read</h2>
+    <p><b>CVE-2026-125632 (leak, any role):</b> the svcctl call <code>QueryServiceStatusEx</code> returns uninitialised heap memory, up to about 8 KiB per request, and can be repeated. With <code>restrict anonymous</code> at its default, an anonymous session reaches svcctl through the <code>IPC$</code> share on TCP 139 or 445. Since Samba 4.16 the service runs in a root process (<code>rpcd_classic</code>) shared by many clients, which is why other users' secrets are in reach. All versions since 3.4.0. <b>CVE-2026-135113 (overflow, domain controllers):</b> the LDAP server reads a whole message before it checks the size limits, and a 64-bit size is cut to 32 bits on the way to the allocator (the talloc flaw, <span class="v">CVE-2026-151236</span>), so the write runs past the buffer. Reachable before any login on the LDAP, LDAPS and Global Catalog ports; 64-bit systems only; the LDAP process restarts after a crash, so an attacker can try again. All versions since 4.0.0. <b>The takeover flaws:</b> three December 17 flaws and one from December 10 let an account with no admin rights create or change directory objects it should not, ending in Domain Admins membership or replication of every password hash.</p>
+
+    <h2>Fixed versions — December 17, 2026</h2>
+    <table>
+      <tr><th>Product</th><th>Fixed in</th><th>Note</th></tr>
+      <tr><td>Samba (upstream)</td><td><span class="v">4.25.4</span> · <span class="v">4.24.11</span> · <span class="v">4.23.15</span></td><td><span class="ok">released Dec 17</span>; these also carry the December 10 fixes. Samba's security page offers nothing for 4.22 or older: the last 4.22 release is from July. The releases bundle talloc <span class="v">2.6.0</span></td></tr>
+      <tr><td>Ubuntu packages</td><td><span class="v">2:4.23.6+dfsg-1ubuntu2.8</span> · <span class="v">2:4.19.5+dfsg-4ubuntu9.12</span> · <span class="v">2:4.15.13+dfsg-0ubuntu1.17</span></td><td><span class="ok">fixed Dec 18</span>, notice USN-9885-1: 26.04, 24.04 and 22.04 in that order, both December sets; 14.04 to 20.04 through Ubuntu Pro. The talloc library was updated separately the day before (USN-9881-1). Ubuntu's CVE page still listed 26.10 as vulnerable. Backports: the Samba version stays old, so check the package revision</td></tr>
+      <tr><td>Debian packages</td><td><span class="v">2:4.22.11+dfsg-0+deb13u3</span> (Debian 13)</td><td><span class="ok">Debian 13 "trixie" fixed</span> through the security archive, advisory DSA-6719-1; unstable carries <span class="v">2:4.25.4+dfsg-1</span>. Debian 12 "bookworm" (<span class="v">2:4.17.12+dfsg-0+deb12u4</span>) and testing are still listed open, with no advisory</td></tr>
+      <tr><td>Red Hat packages</td><td><span class="bad">no fix yet</span></td><td>Red Hat has no CVE page for either 9.8 flaw as of Dec 21 and no advisory for the December 17 set. It lists the talloc flaw as affecting <code>libtalloc</code> on RHEL 7 to 10, rated Important, with no fix. Its Dec 21 advisory RHSA-2026:119885 covers three of the December 10 flaws on RHEL 8 only. AlmaLinux, Rocky, Oracle and Amazon Linux: no statement found</td></tr>
+      <tr><td>SUSE</td><td><span class="bad">no fix yet</span></td><td>status "Analysis" for samba on every SUSE Linux Enterprise and Leap product; SUSE rates the leak moderate and the LDAP overflow important</td></tr>
+      <tr><td>Fedora · Alpine · Arch · FreeBSD</td><td>mixed</td><td>Arch has <span class="v">4.25.4</span> (Dec 18). Alpine has it in the edge branch only. Fedora's latest updates carry the December 10 fixes only. The FreeBSD port moved to 4.23.15 on Dec 21; its binary packages lag</td></tr>
+      <tr><td><a href="https://samba.plus/blog">SerNet SAMBA+</a> · Univention</td><td>SAMBA+ published Dec 17</td><td>SerNet's enterprise packages cover all 15 (its package numbers differ from upstream's: check its post). Univention Corporate Server: <span class="bad">update still in testing</span> as of Dec 19</td></tr>
+      <tr><td>NAS and storage products</td><td><span class="bad">no fixed release seen</span></td><td>TrueNAS 27.0.1 (Dec 15) carries three of the December 10 fixes and nothing for December 17. Synology, QNAP and Western Digital advisory lists: no Samba entry in December. No statement found from NetApp, Asustor, TerraMaster, Buffalo, Zyxel, Zentyal, Proxmox, IBM or HPE</td></tr>
+      <tr><td colspan="3" class="src">talloc: a program is protected only once it is built against the talloc 2.6.0 header. Where talloc is a separate system package, updating the library is not enough: Samba and other programs that use it (SSSD and FreeIPA are named by Samba) need a rebuild. After any update, restart the services; a version check reads the files on disk, not the processes still running (Rescana).</td></tr>
+    </table>
+
+    <h2>Interim mitigation — if a fixed build is not running yet</h2>
+    <p class="src">From Samba's advisories. There is <b>no workaround</b> for the LDAP overflow, the LDAP double free, the four takeover flaws or the talloc flaw: for a domain controller the only fix is the update. What follows narrows the rest.</p>
+    <pre>
+
+# smb.conf [global]: block the no-login route to the svcctl leak (CVE-2026-125632).
+# A logged-in user can still reach it. Denies anonymous and guest access to IPC$; some older clients rely on that.
+
+restrict anonymous = 2
+
+# smb.conf [global]: stop using the signing algorithm whose nonces repeat (CVE-2026-126983, December 10).
+# Upper case required. If this was the only algorithm listed, add another first or no SMB2/3 client can connect.
+
+server smb3 signing algorithms = -AES-128-GMAC
+client smb3 signing algorithms = -AES-128-GMAC
+
+# partial, for the reauthentication flaw (CVE-2026-120972, December 10): rejects anonymous SMB2/3 sessions.
+# Clients that cannot encrypt are locked out. Keep SMB1 off (the default).
+
+server smb encrypt = required
+
+# confirm what the running configuration says
+
+testparm -s 2&gt;/dev/null | grep -Ei 'restrict anonymous|signing algorithms|smb encrypt|min protocol'
+
+# network: TCP 139 and 445 from trusted clients only. On domain controllers, LDAP (389, 636, 3268, 3269)
+# and Kerberos (88, 464) must not be reachable from untrusted networks.
+
+# domain controllers with smart-card logon (PKINIT) switched on: CVE-2026-154253 and CVE-2026-154252.
+# Remove this line from the [kdc] section of the KDC's krb5.conf and restart Samba. Smart-card logons stop working.
+
+enable-pkinit = yes
+
+# local privilege escalation (CVE-2026-135115): blocks the known route only; breaks rootless containers
+# and some application sandboxes. Debian kernels: kernel.unprivileged_userns_clone=0
+
+sysctl -w user.max_user_namespaces=0
+
+</pre>
+
+    <div class="cols">
+      <div>
+        <h2>Exposed if</h2>
+        <ul>
+          <li class="bad">Any Samba server since 3.4.0 that accepts SMB connections, in any role: file server, print server, domain member, domain controller. The default configuration is affected (CVE-2026-125632)</li>
+          <li class="bad">A Samba Active Directory domain controller on a 64-bit system: the LDAP overflow, the anonymous double free, the takeover flaws and the Kerberos flaws</li>
+          <li class="bad">A Samba domain where ordinary users or computer accounts exist at all: three takeover flaws need only a computer account or any login, and by default any user may join a computer</li>
+          <li class="bad">Storage and appliance products with Samba inside (NAS, backup targets, hyperconverged storage, identity appliances) until the maker ships a build</li>
+          <li class="bad">A multi-user Samba host, or one running containers: the local flaw gives a local user a SYSTEM-level RPC session (CVE-2026-135115)</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Not exposed if</h2>
+        <ul>
+          <li class="ok">A fixed build is what is running, restarted since the update, and built against talloc 2.6.0</li>
+          <li class="ok">A distro backport is applied, confirmed by package revision</li>
+          <li class="ok">For the LDAP and Kerberos flaws: the server is not a domain controller. Samba says installations that are not AD DCs are not affected by the LDAP-server flaws</li>
+          <li>Partly: <code>restrict anonymous = 2</code> and a firewall on 139 and 445 stop the no-login route to the leak; anyone with a login can still use it</li>
+          <li>Partly: a Samba build that uses MIT Kerberos is not affected by the four Heimdal flaws; the rest still applies</li>
+          <li class="bad">Does not count: SMB signing or encryption being required. The reauthentication flaw defeats both, and the leak can expose session keys</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>The flaws, by what an attacker needs</h2>
+    <table>
+      <tr><th>CVE</th><th>What</th><th>Who can use it</th><th>Workaround</th></tr>
+      <tr><td><span class="v">CVE-2026-125632</span> · 9.8</td><td>svcctl returns heap memory; any role, since 3.4.0</td><td>anyone who can open an SMB session, no login</td><td><code>restrict anonymous = 2</code> (no-login route only)</td></tr>
+      <tr><td><span class="v">CVE-2026-135113</span> · 9.8</td><td>heap overflow in the AD DC LDAP server, before login; 64-bit; since 4.0.0</td><td>anyone who can reach an LDAP port</td><td><span class="bad">none</span></td></tr>
+      <tr><td><span class="v">CVE-2026-142149</span> · 8.1</td><td>double free in the AD DC LDAP server from one anonymous search; a crash is easy, code execution harder (Samba); since 4.5.0</td><td>anyone who can reach an LDAP port</td><td><span class="bad">none</span></td></tr>
+      <tr><td><span class="v">CVE-2026-125636</span> · 8.8</td><td>the account-flags attribute (<code>userAccountControl</code>) is checked as a decimal number but stored as octal or hex: an account gets the domain-controller flag and can replicate every password hash</td><td>any computer account, or a right to create computers</td><td><span class="bad">none</span></td></tr>
+      <tr><td><span class="v">CVE-2026-135112</span> · 8.8</td><td>only the first of several <code>primaryGroupID</code> values is checked: an account's primary group becomes Domain Admins; since 4.16.0 and late 4.13 to 4.15</td><td>any computer account, or write access to that attribute</td><td><span class="bad">none</span></td></tr>
+      <tr><td><span class="v">CVE-2026-142144</span> · 8.8</td><td>an attribute named once by name and once by number slips past the object-class checks: the reporter created an account with the SYSTEM identity and joined Domain Admins</td><td>any logged-in user</td><td><span class="bad">none</span></td></tr>
+      <tr><td><span class="v">CVE-2026-110538</span> · 8.8 · Dec 10</td><td>LDAP access to the directory database's internal records; the access-control modules can be removed</td><td>a low-privilege account, such as a computer account</td><td><span class="bad">none</span></td></tr>
+      <tr><td><span class="v">CVE-2026-120972</span> · 9.8 · Dec 10</td><td>an SMB session can be re-authenticated as a different user; any file server, all versions. Samba calls it its side of a Windows flaw Microsoft disclosed in September</td><td>no login, but the attacker must relay a user's NTLM login or replay a captured Kerberos one</td><td>partial: <code>server smb encrypt = required</code></td></tr>
+      <tr><td><span class="v">CVE-2026-126983</span> · 8.1 · Dec 10</td><td>AES-128-GMAC signing reuses nonces, so signatures can be forged; SMB server and client; since 4.15.0. Proof-of-concept code was posted to a public mailing list in November</td><td>an attacker in the network path</td><td><code>-AES-128-GMAC</code> in both signing lists</td></tr>
+      <tr><td><span class="v">CVE-2026-142147</span> · 8.8 and <span class="v">CVE-2026-154254</span> · 7.1</td><td>heap overflow and a memory oracle in the Kerberos server (Heimdal) on an AD DC. Together: code execution as root on one specific build, shown by the reporter</td><td>any domain user</td><td><span class="bad">none</span></td></tr>
+      <tr><td><span class="v">CVE-2026-154253</span> · 7.5 and <span class="v">CVE-2026-154252</span> · 6.4</td><td>Kerberos server crash from one packet, and a redirect of old-style smart-card logons; only with PKINIT switched on (not the default)</td><td>no login for the crash; a position in the network path for the redirect</td><td>turn PKINIT off</td></tr>
+      <tr><td><span class="v">CVE-2026-135115</span> · 8.8</td><td>a local user gets an RPC session as SYSTEM; domain controllers, members and standalone servers; since 4.2.0</td><td>a local account on the Samba host</td><td>partial: no unprivileged user namespaces</td></tr>
+      <tr><td><span class="v">CVE-2026-151236</span> · 8.1</td><td>talloc cuts large element counts to 32 bits; the library under Samba, SSSD and FreeIPA</td><td>depends on the calling program</td><td><span class="bad">none</span>: talloc 2.6.0 and a rebuild</td></tr>
+      <tr><td><span class="v">CVE-2026-142146</span> · 5.9, <span class="v">CVE-2026-142145</span> · 7.5, <span class="v">CVE-2026-120375</span> · 7.5, <span class="v">CVE-2026-120378</span> · 4.9</td><td>LDAP memory disclosure, an LDAP use-after-free that needs an unusual directory state, 256 MB allocated per connection on DC services, and a winbind crash from a hostile domain controller</td><td>a logged-in user for the first two; none for the third; a trusted domain's controller for the last</td><td><span class="bad">none</span></td></tr>
+      <tr><td colspan="4" class="src">Scores are Samba's (CVSS 3.1). Tenable shows 7.5 for CVE-2026-125632. Also fixed December 10 and already public then: CVE-2026-125627, CVE-2026-125628 and CVE-2026-125635 (LDAP crashes and an attribute disclosure).</td></tr>
+    </table>
+
+    <h2>Hunt — published behaviors</h2>
+    <ul>
+      <li>The leak has no log line of its own: a malicious svcctl call looks like a legitimate one (Ostorlab). What can be counted is volume: many anonymous <code>IPC$</code> sessions and repeated <code>QueryServiceStatusEx</code> calls from one source (Wiz)</li>
+      <li>Crashes and restarts of <code>rpcd_classic</code>, of the LDAP worker processes or of the Kerberos server (Samba, Wiz, Ostorlab). Crashes have other causes too</li>
+      <li>Directory replication asked for by a host that is not a domain controller: what stolen domain-controller credentials are used for (Wiz, Threadlinqs)</li>
+      <li>Accounts carrying the domain-controller flag (<code>userAccountControl</code> bit 8192, "server trust account") that are not known domain controllers (Samba)</li>
+      <li>Accounts whose <code>primaryGroupID</code> is 512 (Domain Admins) or 516 (Domain Controllers) without reason (Samba)</li>
+      <li>Objects whose <code>objectSid</code> is a built-in identity from outside the domain, such as S-1-5-18 (SYSTEM), and that are not foreign-security-principal entries (Samba)</li>
+      <li>Low-privilege accounts added to Domain Admins, Enterprise Admins or the built-in Administrators group (Samba)</li>
+      <li>December 10 takeover flaw: LDAP operations on entries whose name starts with <code>@</code>, a recently changed <code>sam.ldb</code>, and after the update the log line <code>Access to special DN prevented</code> (Samba)</li>
+      <li>Kerberos replies to one client that alternate between a ticket and a bad-address error (<code>KRB5KRB_AP_ERR_BADADDR</code>): the memory oracle at work (Samba)</li>
+    </ul>
+    <p class="src">Samba names four audit log classes for the directory checks: <code>dsdb_audit</code>, <code>dsdb_json_audit</code>, <code>dsdb_group_audit</code> and <code>dsdb_group_json_audit</code>. They record nothing until switched on. The local flaw is not visible this way: Samba says a successful use is logged exactly like a legitimate root connection. No campaign infrastructure is published, so there is nothing to block by indicator.</p>
+    <pre>
+
+# December 10 takeover flaw: the check Samba publishes. Any output is a planted value; the update does not remove it.
+
+ldbsearch -H /var/lib/samba/private/sam.ldb '(otherWellKnownObjects=*)' otherWellKnownObjects | grep ':@'
+
+# directory audits Samba asks for, written here as read-only searches (inferred syntax; run on a domain controller).
+# 1.2.840.113556.1.4.803 is the LDAP "bitwise AND" matching rule; 8192 is the server-trust (domain controller) flag.
+
+ldbsearch -H /var/lib/samba/private/sam.ldb '(userAccountControl:1.2.840.113556.1.4.803:=8192)' sAMAccountName
+ldbsearch -H /var/lib/samba/private/sam.ldb '(|(primaryGroupID=512)(primaryGroupID=516))' sAMAccountName primaryGroupID
+ldbsearch -H /var/lib/samba/private/sam.ldb '(&amp;(objectSid=S-1-5-18)(!(objectClass=foreignSecurityPrincipal)))' dn
+
+# switch the audit logs on: smb.conf [global]. Level 5 on the auth class records anonymous sessions too.
+
+log level = 1 auth_json_audit:5 dsdb_json_audit:5 dsdb_group_json_audit:5
+
+</pre>
+
+    <h2>Detection coverage — as of Dec 21</h2>
+    <table>
+      <tr><th>Category</th><th>Vendor</th><th>Status</th></tr>
+      <tr><td rowspan="2">Vendor</td><td><a href="https://www.samba.org/samba/history/security.html">Samba</a></td><td><span class="ok">Fixed Dec 17</span> — one advisory per CVE, with scores, workarounds and the directory audits listed above. Samba's own statements: reporters demonstrated password-hash theft, theft of the domain controller's machine password and domain takeover from the leak; the LDAP overflow "may allow" code execution as root. If exploitation is suspected, change the affected passwords, including the domain controller's machine account, and the krbtgt account twice. Credits for the leak: Milad Nasr first, then Ada Logics, OpenAI, Vulness, James Burton, wakefield, Calif.io and Pasha Kravtsov independently</td></tr>
+      <tr><td><a href="https://help.univention.com/t/samba-security-update-2026-12-17/26370">Univention</a> / SerNet</td><td>Univention scores both lead flaws 9.8, gives the same anonymous-access workaround for its product and the same password-rotation advice. SerNet (which employs several Samba maintainers) published fixed SAMBA+ packages on Dec 17</td></tr>
+      <tr><td rowspan="2">VM scanners</td><td><a href="https://www.tenable.com/cve/CVE-2026-125632/plugins">Tenable</a></td><td><span class="ok">Published Dec 18</span> — Nessus plugins <span class="v">608659</span> (CVE-2026-125632) and <span class="v">608660</span> (CVE-2026-135113), both "unpatched Linux distro" checks, and <span class="v">609230</span> for Ubuntu's notice. All three read the installed package with a login; no remote check seen. Tenable says no known exploits</td></tr>
+      <tr><td>Qualys · Rapid7</td><td><span class="bad">Nothing published</span> found: no QID on Qualys's threat feed, no entry in Rapid7's vulnerability database. Verify in product</td></tr>
+      <tr><td>EDR / endpoint VM</td><td>CrowdStrike · Microsoft Defender · SentinelOne</td><td><span class="bad">Nothing published</span> found for CrowdStrike or Microsoft; SentinelOne's database refused automated reads</td></tr>
+      <tr><td>Attack surface</td><td>Cortex Xpanse</td><td><span class="bad">Nothing published</span> — no Unit 42 post and no attack-surface rule named for this release. SMB, LDAP or Kerberos answering from the internet is a finding by itself, whatever the version</td></tr>
+      <tr><td rowspan="2">Network IDS / IPS</td><td>Emerging Threats · Cisco Talos · Suricata · Zeek · Fortinet · Check Point · Palo Alto · Trend Micro</td><td><span class="bad">Nothing published</span> found for any of the December CVEs. Emerging Threats' own pages could not be read and Talos's Dec 17 and 18 rule lists were not opened: check rule release notes directly</td></tr>
+      <tr><td>WAF / edge</td><td>Not applicable: SMB, LDAP and Kerberos are not HTTP. The network control is a firewall on TCP 139, 445, 389, 636, 3268, 3269, 88 and 464</td></tr>
+      <tr><td rowspan="2">Cloud / container</td><td><a href="https://www.wiz.io/vulnerability-database/cve/cve-2026-125632">Wiz</a></td><td>Database entry, Dec 17, with the detection hints listed above. It says exploitation has been reported; its only source is the unsourced news item</td></tr>
+      <tr><td><a href="https://security-tracker.debian.org/tracker/CVE-2026-125632">Debian</a> / <a href="https://ubuntu.com/security/notices/USN-9885-1">Ubuntu</a></td><td><span class="ok">Fixed packages published</span> for Debian 13 and Ubuntu LTS: image scanners that read distro data have a fixed revision to point to there, and none yet for Red Hat or SUSE based images</td></tr>
+      <tr><td>CERT</td><td><a href="https://www.incibe.es/incibe-cert/alerta-temprana/avisos/multiples-vulnerabilidades-en-samba">INCIBE-CERT</a></td><td>Advisory INCIBE-2026-1048, Dec 18, rated critical; lists both 9.8 flaws with exploitation "No". Nothing found for this release from CISA, CERT-EU, BSI, NCSC-NL, JPCERT or ACSC</td></tr>
+      <tr><td rowspan="2">Community</td><td><a href="https://intel.threadlinqs.com/threat/TL-2026-8865">Threadlinqs</a> / <a href="https://blog.ostorlab.co/samba-ad-dc-heap-leak-domain-takeover-cve-2026-125632.html">Ostorlab</a></td><td><span class="ok">Hunt guidance published</span> — Threadlinqs rule TL-2026-8865-SPL-003 (replication requested by a host that is not a domain controller, from Zeek RPC logs; Splunk, KQL and Sigma versions, with a placeholder address range to replace). Ostorlab: audit settings and the same directory checks; its open-source scanner's Dec 20 release notes mention a check for the leak (not reviewed, not linked)</td></tr>
+      <tr><td>Nuclei · Metasploit · Nmap</td><td><span class="bad">Nothing published</span> found. No official checker from Samba. No write-up found from any of the credited finders</td></tr>
+      <tr><td>MSSP / IR</td><td>Huntress · Arctic Wolf · Sophos · Mandiant · Red Canary · GreyNoise and others</td><td><span class="bad">Nothing published</span> found: no advisory, no scanning tag, no exposure count for this release</td></tr>
+      <tr><td>KEV</td><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA</a></td><td><span class="bad">Not listed</span> — none of the 19 CVEs is in the Dec 18 catalog release (2026.12.18). No EPSS scores published yet</td></tr>
+    </table>
+    <p class="src">Standing caveats: a version banner does not show a distro backport; host scans miss Samba inside NAS firmware, appliances and container images; a scan reads the installed package, not whether the services were restarted or built against the fixed talloc; network signatures see nothing inside encrypted SMB3 or LDAPS sessions.</p>
+
+    <div class="cols">
+      <div>
+        <h2>Do now</h2>
+        <ul>
+          <li>Inventory every Samba: domain controllers, file and print servers, domain members running winbind, NAS and storage products, container images. Note which accept SMB from outside their own network segment</li>
+          <li>Update to 4.25.4, 4.24.11 or 4.23.15, or the fixed Ubuntu or Debian 13 package, domain controllers first, then anything reachable from untrusted networks; restart the services</li>
+          <li>Where no fixed package exists yet (Red Hat family, SUSE, Debian 12, NAS products): set <code>restrict anonymous = 2</code>, limit TCP 139 and 445 to trusted clients, and ask the vendor for a date</li>
+          <li>Domain controllers that cannot be updated today have no workaround for the LDAP flaws: keep the LDAP and Kerberos ports off untrusted networks until they are</li>
+          <li>Remove AES-128-GMAC from both signing lists, and check the December 10 update is in: it is a separate release</li>
+          <li>Switch on the directory and group audit logs on domain controllers, then run the directory audits above once</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Escalation triggers</h2>
+        <ul>
+          <li>CISA KEV listing, or a named responder or sensor network reporting exploitation → emergency change; treat every unpatched internet-reachable Samba as possibly leaked from</li>
+          <li>Public exploit code for the leak or the LDAP overflow → the same, since the leak needs no skill once code exists</li>
+          <li>A directory audit hit: an unexpected server-trust account, a primary group of Domain Admins, a SYSTEM-identity object, or the planted value from the December 10 check → incident lane; domain compromise until shown otherwise</li>
+          <li>Replication requested by a host that is not a domain controller → incident lane; rotate the domain controllers' machine passwords and the krbtgt account twice</li>
+          <li>Crash bursts of <code>rpcd_classic</code>, the LDAP workers or the Kerberos server on a host reachable from untrusted networks → investigate as attempted exploitation</li>
+          <li>A Samba server that was reachable from the internet on 139 or 445 before the fix → change the passwords of the accounts that used it, without waiting for evidence</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="pubguid" hidden></div>
+
+    <h2>Inferred detections — while you wait</h2>
+    <p class="src">Samba's advisories say what to audit, and one third party published a replication rule, but no vendor has shipped signatures. These translate the published behaviors into generic query logic. They are inferred: tune thresholds to your traffic before trusting them, and anything published above supersedes them. The Samba audit records exist only where the log classes above are switched on and the logs are collected.</p>
+    <p><b>The leak, by volume</b> — svcctl status calls against a Samba server are rare in normal use; an attacker needs many:</p>
+    <pre>
+
+# network sensor RPC logs (Zeek dce_rpc or equivalent); SMB3 encryption hides the call
+endpoint = svcctl AND operation = QueryServiceStatusEx
+| count by source, destination per day → dozens or more to a Samba host from one source needs an explanation
+# the svcctl interface is UUID 367abb81-9844-35f1-ad32-98f038001003 (Microsoft's Service Control Manager
+# Remote Protocol) where a sensor logs the identifier and not the name
+
+# Samba auth audit (JSON), anonymous sessions: S-1-5-7 is the built-in "anonymous logon" identity
+type = Authorization AND sid = S-1-5-7
+| count by remoteAddress, server per hour → compare with the server's own baseline; browsing clients do this too
+
+</pre>
+    <p><b>Crash canaries</b> — a failed memory-corruption attempt, and a leak that reads past mapped memory, both end in a crash:</p>
+    <pre>
+
+# Samba logs / system journal
+"INTERNAL ERROR: Signal"  OR  "PANIC (pid"  OR  "Bad talloc magic value"
+| count by host per hour → a burst on a domain controller or an exposed file server is the canary
+
+# EDR process lineage
+parent.name in (samba, smbd, rpcd_classic, samba-dcerpcd, winbindd) AND child is a shell or script interpreter
+→ configured helper scripts (print commands, password-check and add-user scripts) are the known exceptions
+
+</pre>
+    <p><b>What stolen secrets are used for</b> — replication from a host that is not a domain controller, and directory changes that grant control:</p>
+    <pre>
+
+# network sensor RPC logs
+endpoint = drsuapi AND operation = DRSGetNCChanges AND source NOT IN &lt;domain controller addresses&gt;
+
+# Samba directory audit (JSON)
+type = dsdbChange AND attribute in (userAccountControl, primaryGroupID, objectClass, objectSid, otherWellKnownObjects)
+| list by actor SID, remote address, target entry → an actor that is not an administrator is the finding
+type = groupChange AND group in (Domain Admins, Enterprise Admins, Administrators)
+
+</pre>
+    <p><b>The LDAP overflow, by size</b> — Samba caps a normal LDAP request at 16 MB (256 KB before login); the flaw is that an oversized message is read anyway:</p>
+    <pre>
+
+# network flow / firewall logs
+dest_port in (389, 636, 3268, 3269), sum bytes client→server by source, destination per day
+client→server ≥ 1 GiB AND client→server &gt; server→client
+→ LDAP is normally answer-heavy; directory synchronisation tools that write in bulk are the known exception
+
+</pre>
+    <p><b>Splunk (<code>index=*</code>) / Elastic ES|QL (<code>FROM logs-*</code>)</b> — Zeek field names for the RPC logs, CIM Network Traffic / Endpoint names for Splunk, ECS for Elastic, Sysmon names for process events; the Samba audit searches match the JSON text as logged. Tune to your add-on or integration, and check which direction your sensor counts as inbound:</p>
+    <div class="qs">
+    <pre data-q="spl">
+
+# svcctl status calls per source and Samba server per day (Zeek dce_rpc)
+
+index=* earliest=-14d@d endpoint=svcctl operation=QueryServiceStatusEx
+| bin _time span=1d
+| stats count as calls by src dest _time
+| where calls &gt;= 50
+| sort - calls
+
+# anonymous sessions per client and server per hour (Samba auth JSON audit; S-1-5-7 = anonymous logon)
+
+index=* earliest=-14d@d "Authorization" "S-1-5-7"
+| rex "\"remoteAddress\":\s*\"(?&lt;remote&gt;[^\"]+)\""
+| bin _time span=1h
+| stats count as sessions by host remote _time
+| where sessions &gt;= 100
+| sort - sessions
+
+# Samba crash canary, per host per hour
+
+index=* earliest=-14d@d ("INTERNAL ERROR: Signal" OR "PANIC (pid" OR "Bad talloc magic value")
+| bin _time span=1h
+| stats count as crashes by host _time
+| sort - crashes
+
+# a Samba service starting a shell or interpreter (Sysmon EID 1 / EDR)
+
+index=* earliest=-14d@d (ParentImage="*/samba" OR ParentImage="*/smbd" OR ParentImage="*/rpcd_classic" OR ParentImage="*/samba-dcerpcd" OR ParentImage="*/winbindd") (Image="*/sh" OR Image="*/bash" OR Image="*/dash" OR Image="*/python*" OR Image="*/perl")
+| stats count values(CommandLine) as cmds min(_time) as first max(_time) as last by host ParentImage Image User
+| sort first
+
+# directory replication requested by a host that is not a domain controller (Zeek dce_rpc)
+
+index=* earliest=-14d@d endpoint=drsuapi operation=DRSGetNCChanges NOT src IN (&lt;domain controller addresses&gt;)
+| stats count min(_time) as first max(_time) as last by src dest
+
+# directory changes to the attributes the takeover flaws abuse (Samba dsdb JSON audit)
+
+index=* earliest=-14d@d "dsdbChange" ("\"userAccountControl\"" OR "\"primaryGroupID\"" OR "\"objectClass\"" OR "\"objectSid\"" OR "\"otherWellKnownObjects\"")
+| rex "\"userSid\":\s*\"(?&lt;actor&gt;[^\"]+)\""
+| rex "\"remoteAddress\":\s*\"(?&lt;remote&gt;[^\"]+)\""
+| rex "\"dn\":\s*\"(?&lt;target&gt;[^\"]+)\""
+| stats count min(_time) as first max(_time) as last values(target) as targets by host actor remote
+| sort first
+
+# privileged group changes (Samba group JSON audit), and the post-update tripwire for the December 10 flaw
+
+index=* earliest=-14d@d ("groupChange" ("Domain Admins" OR "Enterprise Admins" OR "CN=Administrators,CN=Builtin")) OR "Access to special DN prevented"
+| stats count min(_time) as first max(_time) as last by host
+| sort first
+
+# one source sending 1 GiB or more a day to a directory port, and more than it receives
+
+index=* earliest=-14d@d (dest_port=389 OR dest_port=636 OR dest_port=3268 OR dest_port=3269) bytes_in=*
+| bin _time span=1d
+| stats sum(bytes_in) as inbound sum(bytes_out) as outbound count as flows by src dest _time
+| where inbound &gt;= 1073741824 AND inbound &gt; outbound
+| sort - inbound
+
+</pre>
+    <pre data-q="esql">
+
+// svcctl status calls per source and Samba server per day (Zeek dce_rpc)
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days
+| WHERE zeek.dce_rpc.endpoint == "svcctl" AND zeek.dce_rpc.operation == "QueryServiceStatusEx"
+| EVAL day = DATE_TRUNC(1 day, @timestamp)
+| STATS calls = COUNT(*) BY source.ip, destination.ip, day
+| WHERE calls &gt;= 50
+| SORT calls DESC
+
+// anonymous sessions per server per hour (Samba auth JSON audit; S-1-5-7 = anonymous logon)
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days
+| WHERE message LIKE "*Authorization*" AND message LIKE "*S-1-5-7*"
+| GROK message "\"remoteAddress\": ?\"%{DATA:remote}\""
+| EVAL bucket = DATE_TRUNC(1 hour, @timestamp)
+| STATS sessions = COUNT(*) BY host.name, remote, bucket
+| WHERE sessions &gt;= 100
+| SORT sessions DESC
+
+// Samba crash canary, per host per hour
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days
+| WHERE message LIKE "*INTERNAL ERROR: Signal*" OR message LIKE "*PANIC (pid*" OR message LIKE "*Bad talloc magic value*"
+| EVAL bucket = DATE_TRUNC(1 hour, @timestamp)
+| STATS crashes = COUNT(*) BY host.name, bucket
+| SORT crashes DESC
+
+// a Samba service starting a shell or interpreter (endpoint process events)
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days AND event.category == "process"
+| WHERE process.parent.name IN ("samba", "smbd", "rpcd_classic", "samba-dcerpcd", "winbindd")
+| WHERE process.name IN ("sh", "bash", "dash", "perl") OR process.name LIKE "python*"
+| STATS count = COUNT(*), cmds = VALUES(process.command_line), first = MIN(@timestamp), last = MAX(@timestamp) BY host.name, process.parent.name, process.name, user.name
+| SORT first
+
+// directory replication requested by a host that is not a domain controller (Zeek dce_rpc)
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days
+| WHERE zeek.dce_rpc.endpoint == "drsuapi" AND zeek.dce_rpc.operation == "DRSGetNCChanges"
+| WHERE NOT CIDR_MATCH(source.ip, "&lt;domain controller range&gt;")
+| STATS count = COUNT(*), first = MIN(@timestamp), last = MAX(@timestamp) BY source.ip, destination.ip
+
+// directory changes to the attributes the takeover flaws abuse (Samba dsdb JSON audit)
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days AND message LIKE "*dsdbChange*"
+| WHERE message LIKE "*\"userAccountControl\"*" OR message LIKE "*\"primaryGroupID\"*" OR message LIKE "*\"objectClass\"*" OR message LIKE "*\"objectSid\"*" OR message LIKE "*\"otherWellKnownObjects\"*"
+| GROK message "\"userSid\": ?\"%{DATA:actor}\""
+| GROK message "\"remoteAddress\": ?\"%{DATA:remote}\""
+| GROK message "\"dn\": ?\"%{DATA:target}\""
+| STATS count = COUNT(*), first = MIN(@timestamp), last = MAX(@timestamp), targets = VALUES(target) BY host.name, actor, remote
+| SORT first
+
+// privileged group changes (Samba group JSON audit), and the post-update tripwire for the December 10 flaw
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days
+| WHERE (message LIKE "*groupChange*" AND (message LIKE "*Domain Admins*" OR message LIKE "*Enterprise Admins*" OR message LIKE "*CN=Administrators,CN=Builtin*")) OR message LIKE "*Access to special DN prevented*"
+| STATS count = COUNT(*), first = MIN(@timestamp), last = MAX(@timestamp) BY host.name
+| SORT first
+
+// one source sending 1 GiB or more a day to a directory port, and more than it receives
+
+FROM logs-*
+| WHERE @timestamp &gt; NOW() - 14 days AND destination.port IN (389, 636, 3268, 3269) AND source.bytes IS NOT NULL
+| EVAL day = DATE_TRUNC(1 day, @timestamp)
+| STATS inbound = SUM(source.bytes), outbound = SUM(destination.bytes), flows = COUNT(*) BY source.ip, destination.ip, day
+| WHERE inbound &gt;= 1073741824 AND inbound &gt; outbound
+| SORT inbound DESC
+
+</pre>
+    </div>
+
+    <h2>Timeline</h2>
+    <ul class="tl">
+      <li><span class="d">Sep 8</span><span>Microsoft discloses the Windows flaw that Samba later fixes on its own side as CVE-2026-120972 (Samba)</span></li>
+      <li><span class="d">Nov 3</span><span>The AES-128-GMAC nonce problem is discussed on a public Linux kernel mailing list, with proof-of-concept code (Samba)</span></li>
+      <li><span class="d">Dec 10</span><span>Samba 4.25.3, 4.24.10 and 4.23.14: four security fixes, among them the reauthentication flaw and the first LDAP domain-takeover flaw; AES-128-GMAC signing removed</span></li>
+      <li><span class="d">Dec 15–16</span><span>TrueNAS 27.0.1 ships three of the December 10 fixes; talloc 2.6.0 is published</span></li>
+      <li><span class="d">Dec 17</span><span>Samba 4.25.4, 4.24.11 and 4.23.15: 15 security fixes. SerNet publishes SAMBA+ packages; Ubuntu updates talloc (USN-9881-1); Wiz adds a database entry. One news site says the leak is exploited, with no source. No exploitation reported by a primary source; not in KEV</span></li>
+      <li><span class="d">Dec 18</span><span>Ubuntu ships fixed Samba packages (USN-9885-1); Tenable publishes package checks; INCIBE-CERT rates the release critical; CISA's catalog release of the day lists none of the CVEs</span></li>
+      <li><span class="d">Dec 19–20</span><span>Univention says its update is still in testing; Ostorlab publishes audit and hunt guidance and finds no public proof of concept</span></li>
+      <li><span class="d">Dec 21</span><span>Red Hat ships three of the December 10 fixes for RHEL 8 (RHSA-2026:119885) and has no record yet for the two 9.8 flaws; SUSE lists samba as in analysis; Debian 13 is fixed (DSA-6719-1, undated on the tracker) and Debian 12 is not; the FreeBSD port moves to 4.23.15. This card issued</span></li>
+    </ul>
+
+    <h2>Sources</h2>
+    <p class="src">
+      <a href="https://www.samba.org/samba/history/security.html">Samba — security releases</a> ·
+      <a href="https://www.samba.org/samba/history/samba-4.25.4.html">Samba — 4.25.4 release notes</a> ·
+      <a href="https://www.samba.org/samba/history/samba-4.25.3.html">Samba — 4.25.3 release notes</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-125632.html">Samba — CVE-2026-125632</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-135113.html">Samba — CVE-2026-135113</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-142149.html">Samba — CVE-2026-142149</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-125636.html">Samba — CVE-2026-125636</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-135112.html">Samba — CVE-2026-135112</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-142144.html">Samba — CVE-2026-142144</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-151236.html">Samba — CVE-2026-151236 (talloc)</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-135115.html">Samba — CVE-2026-135115</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-142147.html">Samba — CVE-2026-142147</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-154254.html">Samba — CVE-2026-154254</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-110538.html">Samba — CVE-2026-110538</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-120972.html">Samba — CVE-2026-120972</a> ·
+      <a href="https://www.samba.org/samba/security/CVE-2026-126983.html">Samba — CVE-2026-126983</a> ·
+      <a href="https://ubuntu.com/security/notices/USN-9885-1">Ubuntu — USN-9885-1</a> ·
+      <a href="https://ubuntu.com/security/notices/USN-9881-1">Ubuntu — USN-9881-1 (talloc)</a> ·
+      <a href="https://security-tracker.debian.org/tracker/CVE-2026-125632">Debian tracker — CVE-2026-125632</a> ·
+      <a href="https://security-tracker.debian.org/tracker/DSA-6719-1">Debian — DSA-6719-1</a> ·
+      <a href="https://access.redhat.com/errata/RHSA-2026:119885">Red Hat — RHSA-2026:119885</a> ·
+      <a href="https://www.suse.com/security/cve/CVE-2026-125632.html">SUSE — CVE-2026-125632</a> ·
+      <a href="https://help.univention.com/t/samba-security-update-2026-12-17/26370">Univention — Samba security update</a> ·
+      <a href="https://samba.plus/blog">SerNet — SAMBA+</a> ·
+      <a href="https://www.truenas.com/docs/scale/27/gettingstarted/versionnotes/">TrueNAS — 27 release notes</a> ·
+      <a href="https://www.tenable.com/cve/CVE-2026-125632/plugins">Tenable — plugins for CVE-2026-125632</a> ·
+      <a href="https://www.wiz.io/vulnerability-database/cve/cve-2026-125632">Wiz — CVE-2026-125632</a> ·
+      <a href="https://blog.ostorlab.co/samba-ad-dc-heap-leak-domain-takeover-cve-2026-125632.html">Ostorlab — audit and hunt guidance</a> ·
+      <a href="https://intel.threadlinqs.com/threat/TL-2026-8865">Threadlinqs — TL-2026-8865</a> ·
+      <a href="https://www.rescana.com/post/samba-cve-2026-135113-cve-2026-125632-ad-dc-ldap-overflow-svcctl-memory-disclosure-upgrade-now">Rescana — upgrade guidance</a> ·
+      <a href="https://www.incibe.es/incibe-cert/alerta-temprana/avisos/multiples-vulnerabilidades-en-samba">INCIBE-CERT — INCIBE-2026-1048</a> ·
+      <a href="https://www.linuxcompatible.org/story/samba-4254-42411-and-42315-patches-15-flaws-several-enabling-full-domain-takeover/">Linux Compatible — the unsourced exploitation claim</a> ·
+      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA — KEV catalog</a>
+    </p>
+  </div>
+  <div class="foot">
+    <span>Public OSINT only — contains no internal data</span>
+    <span>Marcus Liberto · <a href="https://github.com/megamegamega/cutsign">source</a></span>
+    <span>Lane and triggers per CIRT triage-flow draft</span>
+    <span>Tracked story: none yet</span>
+  </div>
+</div>
+<script>
+// Live from the pipeline: (1) stories newer than this card's as-of date; (2) published
+// detection guidance stored for the matching stories. New guidance the pipeline extracts
+// appears here without re-issuing the card; published content supersedes inferred queries.
+(async () => {
+  const AS_OF = '2026-12-21', QUERY = 'Samba';
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let stories = [];
+  try {
+    const d = await (await fetch('/?q=' + encodeURIComponent(QUERY) + '&format=json')).json();
+    stories = d.stories || [];
+  } catch { return; }
+  const newer = stories.filter((s) => s.brief_date && s.brief_date > AS_OF);
+  if (newer.length) {
+    const el = document.getElementById('since');
+    el.innerHTML = '<b>Since this card</b> \u2014 verdict is as of ' + AS_OF + '; newer pipeline coverage:<ul>'
+      + newer.map((s) => '<li><a href="/?d=' + encodeURIComponent(s.brief_date) + '&view=analyst#s-' + esc(s.id.slice(0, 8)) + '">' + esc(s.brief_date) + '</a> \u2014 ' + esc(s.title) + '</li>').join('') + '</ul>';
+    el.hidden = false;
+  }
+  try {
+    const ids = new Set(stories.map((s) => s.id));
+    const days = [...new Set(stories.map((s) => s.brief_date).filter(Boolean))].sort().reverse().slice(0, 6);
+    const seen = new Set(); const out = [];
+    for (const day of days) {
+      const a = await (await fetch('/?view=agent&format=json&d=' + encodeURIComponent(day))).json();
+      for (const s of a.stories || []) {
+        if (!ids.has(s.id)) continue;
+        for (const g of s.detection_guidance || []) {
+          const k = (g.text || '').slice(0, 80);
+          if (!k || seen.has(k)) continue; seen.add(k);
+          out.push({ day, g });
+        }
+      }
+    }
+    if (!out.length) return;
+    const el = document.getElementById('pubguid');
+    el.innerHTML = '<h2>Published detection guidance \u2014 live from the pipeline (' + out.length + ')</h2>'
+      + '<p class="src">Pulled on page load from the stored stories matching \u201c' + esc(QUERY) + '\u201d. New guidance the pipeline extracts lands here without re-issuing the card; published content supersedes the inferred queries below. Query text is raw (not defanged), ready to run.</p>'
+      + out.map(({ day, g }) => '<p class="src">' + (g.publisher_tier ? 'tier ' + esc(g.publisher_tier) + ' \u00b7 ' : '') + 'as of ' + esc(day)
+        + (g.url ? ' \u00b7 <a href="' + esc(g.url) + '">source</a>' : '') + '</p><pre>' + esc(g.text || '') + '</pre>').join('');
+    el.hidden = false;
+  } catch {}
+})();
+</script>
+<script src="/cards/lifecycle.js" defer></script>
+<script src="/cards/qswitch.js" defer></script>
+</body>
+</html>
