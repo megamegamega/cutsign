@@ -344,6 +344,10 @@ Claude Fable 5.1 before that, about $0.90 a day; `LLM_MODEL_PROPOSE` and `LLM_MO
 `claude-opus-5-5` restore Opus) and falls back to the deep tier once
 month-to-date spend passes 80% of `MAX_MONTHLY_USD`, marking the proposal `model_tier: deep`.
 Each proposal records its `model`, so a drop in the lint pass rate after the switch is measurable.
+Claude Sonnet 5.6 (2026-12-21, same price) is the next candidate for both tiers: `LLM_MODEL_PROPOSE=claude-sonnet-5-6`
+moves the proposer first. On that model a structured answer can end with `schema_enforcement_failed`
+and no usable JSON; `lib/llm.js` discards it, asks once more when the first answer was quick, charges
+both, and says so on Discord each time.
 Proposals appear in the agent JSON as `proposed_queries[]` (tier `proposed`), collapsed in the web
 analyst view, and by name in search results; never in the email or the CISO view. Nothing here runs
 against any SIEM.
