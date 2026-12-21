@@ -20,6 +20,7 @@ import { intake } from '../lib/intake.js';
 import { applyUpdate, followVendorAdvisory } from '../lib/update.js';
 import { collectJobs } from '../lib/jobs.js';
 import { cardChecksSweep } from '../lib/cardchecks.js';
+import { lateBriefStep } from '../lib/latebrief.js';
 
 export const config = { maxDuration: 300 };
 
@@ -182,10 +183,16 @@ export default async function handler(req, res) {
     mark('cards');
     const coverage = await coverageOnlySweep(store, { deadline: started + 200_000 });
     mark('coverage');
+    // A brief the inbox poll above recorded (one that came after the morning polls) is started now and not
+    // at the 17:00 poll, and the day's first tick says when a weekday has no brief (lib/latebrief.js). Last,
+    // so the run does not write while this tick's card work does; one short read on a tick with nothing waiting.
+    let late = {};
+    try { late = await lateBriefStep(store, { firstTick: new URL(req.url, 'http://x').searchParams.get('h') === '14' }); }
+    catch (e) { late = { error: String(e?.message || e).slice(0, 160) }; }
     mark('end');
     const cardRows = store.cardRowReads ? store.cardRowReads() : null; // null: sharing is switched off
-    console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich, card_rows: cardRows })}`);
-    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, relink, catchup, stranded, enrich, card_rows: cardRows, seconds: secs });
+    console.log(`[watch] tick ended at ${secs.end} s of 300: ${JSON.stringify({ ...secs, enrich_counts: enrich, card_rows: cardRows, late_brief: late })}`);
+    return res.json({ ok: true, ...counts, jobs, actions, updates, vendor, opened, card_checks: cardChecks, coverage, hype, relink, catchup, stranded, enrich, card_rows: cardRows, late_brief: late, seconds: secs });
   } catch (e) {
     // before migration 0002 is applied the tables don't exist — skip quietly instead of alerting on every tick
     if (/watch(es|_events)/.test(String(e?.message)) && /does not exist|could not find|schema cache/i.test(String(e?.message))) {
