@@ -11,6 +11,9 @@ import { ICS_FEED_URL } from '../lib/icsfeed.js';
 import { isIcsTechnique, techniqueName } from '../lib/attack.js';
 import { installFakeLLM, installFakeBatch, captureOutputs, readFixture } from './helpers.js';
 import { memoryStore } from '../lib/store-memory.js';
+import { activeCards, storylessCard } from '../lib/cards.js';
+// the manifest's hand-written cards with no brief story are checked in the same sweep (test/owncoverage.test.js)
+const OWN = activeCards().filter(storylessCard).length;
 import { hypeSweep, coverageOnlySweep, ICS_SHAPE_SINCE, dayOneIds, ICS_SLOT_REASON, P1_REASON, icsCatchUp, icsCatchUpDue, ICS_CATCHUP, ICS_CATCHUP_REASON } from '../lib/hype.js';
 import { buildDigestData } from '../lib/render.js';
 import { collectJobs } from '../lib/jobs.js';
@@ -218,7 +221,7 @@ test('the card loop: an ICS thread is drafted with the ICS schema and checked ag
   // a day on, the coverage-only sweep re-asks the same sources for the same card
   const before = fetchImpl.calls.length;
   const again = await coverageOnlySweep(store, { fetchImpl, now: NOW + 21 * 3600_000 });
-  assert.equal(again.coverage_checked, 1, JSON.stringify(again));
+  assert.equal(again.coverage_checked, 1 + OWN, JSON.stringify(again));
   assert.ok(fetchImpl.calls.slice(before).includes(ICS_FEED_URL));
   const [d2] = await store.listCardDrafts();
   assert.equal(Date.parse(d2.draft.coverage.checked_at), NOW + 21 * 3600_000);
@@ -297,7 +300,7 @@ test('the card loop: a card drafted before the ICS shape existed gets the ICS so
   const id = (await a.store.insertCardDraft({ story_id: a.hot.id, thread_ids: [a.hot.id], title: BASE.title, score: 9, reasons: [], version: 1, status: 'draft', surfaced_at: '2026-11-18T12:00:00Z',
     draft: { ...BASE, cves: [CVE], coverage: { checked_at: '2026-11-17T12:00:00Z', cves: [CVE], lanes: [], summary: {}, exposure: null } } })).id;
   const r = await coverageOnlySweep(a.store, { fetchImpl: a.fetchImpl, now: NOW });
-  assert.equal(r.coverage_checked, 1, JSON.stringify(r));
+  assert.equal(r.coverage_checked, 1 + OWN, JSON.stringify(r));
   const d = await a.store.getCardDraft(id);
   assert.equal(d.draft.ics, undefined, 'a re-check never invents the block');
   assert.deepEqual(icsLanes(d.draft.coverage), ['cisa_ics', 'claroty_team82', 'dragos', 'forescout', 'kaspersky_ics']);
@@ -306,7 +309,7 @@ test('the card loop: a card drafted before the ICS shape existed gets the ICS so
   const id2 = (await b.store.insertCardDraft({ story_id: b.hot.id, thread_ids: [b.hot.id], title: BASE.title, score: 9, reasons: [], version: 1, status: 'draft', surfaced_at: '2026-11-18T12:00:00Z',
     draft: { ...BASE, title: 'Example mail gateway flaw exploited', cves: [CVE], coverage: { checked_at: '2026-11-17T12:00:00Z', cves: [CVE], lanes: [], summary: {}, exposure: null } } })).id;
   const r2 = await coverageOnlySweep(b.store, { fetchImpl: b.fetchImpl, now: NOW });
-  assert.equal(r2.coverage_checked, 1, JSON.stringify(r2));
+  assert.equal(r2.coverage_checked, 1 + OWN, JSON.stringify(r2));
   assert.deepEqual(icsLanes((await b.store.getCardDraft(id2)).draft.coverage), []);
   assert.ok(!b.fetchImpl.calls.includes(ICS_FEED_URL));
 });

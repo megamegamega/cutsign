@@ -8,8 +8,10 @@ import { memoryStore } from '../lib/store-memory.js';
 import { pendingVendorAdvisories, UNREAD_DAYS, dayOneCheck, differentSubject } from '../lib/hype.js';
 import { hypeScore, threadOf, hypeSweep, coverageOnlySweep, fetchKev, evidenceFingerprint, describeChanges, actionable, cardDevelopments, cardFacts, describeFacts, P1_REASON, DRAFT_RESERVE_MS , KEV_P1_REASON, KEV_P1_DAYS, kevListedLately, publishStrandedDrafts, STRANDED, STRANDED_REASON } from '../lib/hype.js';
 import { scrub, DraftSchema, draftBody, buildDraftInput, huntsWithoutEsql, backfillEsql, lintPublicEsql } from '../lib/carddraft.js';
-import { CARDS, cardIndex, aiCard, publishedRows } from '../lib/cards.js';
+import { CARDS, cardIndex, aiCard, publishedRows, activeCards, storylessCard } from '../lib/cards.js';
 import { RECHECK_MS } from '../lib/coverage.js';
+// the manifest's hand-written cards with no brief story: each is checked in any sweep that finds its own check stale (test/owncoverage.test.js)
+const OWN = activeCards().filter(storylessCard).length;
 import { installFakeLLM, installFakeBatch, captureOutputs } from './helpers.js';
 import { collectJobs, collectAndSweep } from '../lib/jobs.js';
 import { _resetBatchMode, batchGrammarless, batchPlan } from '../lib/batchmode.js';
@@ -384,7 +386,7 @@ test('publish: a draft over the surface bar is published as an AI card with its 
   const net = routed({ kev: [{ cveID: 'CVE-2026-1', dateAdded: '2026-10-15' }], routes: { 'developers.cloudflare.com': CF_FEED(true) } });
   const now = Date.parse('2026-10-16T13:00:00Z');
   const c1 = await hypeSweep(store, { run, fetchImpl: net, now });
-  assert.equal(c1.published, 1); assert.equal(c1.drafted, 1); assert.equal(c1.coverage_checked, 1); assert.equal(c1.errors, 0, JSON.stringify(c1));
+  assert.equal(c1.published, 1); assert.equal(c1.drafted, 1); assert.equal(c1.coverage_checked, 1 + OWN); assert.equal(c1.errors, 0, JSON.stringify(c1));
   const [row] = await store.listCardDrafts();
   assert.equal(row.status, 'promoted'); assert.equal(row.promoted_slug, 'vendor-appliance-zero-day-exploited-2026'); assert.ok(row.surfaced_at);
   assert.deepEqual(row.draft.cves, ['CVE-2026-1']);
@@ -701,7 +703,7 @@ test('coverage: the published card is re-checked daily and a lane that moved is 
   // the next day Cloudflare ships a rule: the daily re-check sees it
   const later = routed({ kev: [{ cveID: 'CVE-2026-1', dateAdded: '2026-10-15' }], routes: { 'developers.cloudflare.com': CF_FEED(true) } });
   const c = await hypeSweep(store, { run, fetchImpl: later, now: now + RECHECK_MS + 1 });
-  assert.equal(c.coverage_checked, 1, JSON.stringify(c)); assert.equal(c.coverage_changed, 1); assert.equal(c.published, 0);
+  assert.equal(c.coverage_checked, 1 + OWN, JSON.stringify(c)); assert.equal(c.coverage_changed, 1); assert.equal(c.published, 0);
   [row] = await store.listCardDrafts();
   assert.equal(row.draft.coverage.lanes.find((l) => l.id === 'cloudflare_waf').status, 'published');
   assert.ok(out.discord.some((l) => l.startsWith('Cutsign ▣ coverage changed for AI card') && l.includes('Cloudflare WAF managed-ruleset changelog: nothing found → published')));
@@ -765,7 +767,7 @@ test('coverage: a hand-written card gets the same daily check, stored on its man
   const now = Date.parse('2026-10-28T13:00:00Z');
   const net = routed({ kev: [{ cveID: card.cves[0] || 'CVE-2026-1', dateAdded: '2026-10-16' }], routes: { 'developers.cloudflare.com': CF_FEED(false) } });
   const c1 = await hypeSweep(store, { run, fetchImpl: net, now });
-  assert.equal(c1.carded, 1); assert.equal(c1.coverage_checked, 1);
+  assert.equal(c1.carded, 1); assert.equal(c1.coverage_checked, 1 + OWN);
   const row = await store.getStory(hot.id);
   const cov = row.raw_iocs.hype.card_coverage;
   assert.ok(cov?.lanes?.length);
@@ -774,7 +776,7 @@ test('coverage: a hand-written card gets the same daily check, stored on its man
   const c2 = await hypeSweep(store, { run, fetchImpl: net, now: now + 3600_000 });
   assert.equal(c2.coverage_checked, 0);
   const c3 = await hypeSweep(store, { run, fetchImpl: routed({ kev: [], routes: { 'developers.cloudflare.com': CF_FEED(true) } }), now: now + RECHECK_MS + 1 });
-  assert.equal(c3.coverage_checked, 1);
+  assert.equal(c3.coverage_checked, 1 + OWN);
   assert.ok(out.discord.some((l) => l.startsWith(`Cutsign ▣ coverage changed for card ${card.slug}`)), out.discord.join('\n'));
 });
 
@@ -809,7 +811,7 @@ test('coverage: cards and published drafts whose campaign is not in today\'s bri
   const net = routed({ kev: [{ cveID: 'CVE-2026-1', dateAdded: '2026-10-15' }], routes: { 'developers.cloudflare.com': '<rss><channel><item><title>WAF Release - CVE-2026-8</title><link>https://developers.cloudflare.com/waf/change-log/z/</link></item></channel></rss>' } });
   const c = await hypeSweep(store, { run, fetchImpl: net, now });
   // today's story (1) + the older AI card + the untouched hand card
-  assert.equal(c.coverage_checked, 3, JSON.stringify(c)); assert.equal(c.errors, 0);
+  assert.equal(c.coverage_checked, 3 + OWN, JSON.stringify(c)); assert.equal(c.errors, 0);
   assert.ok((await store.getStory(card.story_ids[0])).raw_iocs.hype.card_coverage.lanes.length, 'hand card checked and stored on its manifest row');
   const re = await store.getCardDraft(old.id);
   assert.equal(re.draft.coverage.lanes.find((l) => l.id === 'cloudflare_waf').status, 'published');

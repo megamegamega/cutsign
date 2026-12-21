@@ -9,7 +9,7 @@
 import { supabaseStore } from '../lib/db.js';
 import { withSiteLog } from '../lib/sitelog.js';
 import { buildDigestData, renderHtml, exposureBox, defang, dedupeEvents } from '../lib/render.js';
-import { CARDS, CARD_PARTS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor, replacedBy } from '../lib/cards.js';
+import { CARDS, CARD_PARTS, cardIndex, publishedRows, ARCHIVE_QUIET_DAYS, reissueDraftFor, replacedBy, coverageLookup } from '../lib/cards.js';
 import { LOG_SOURCE_KEYS, logSourceKeys } from '../lib/logsources.js';
 import { briefDays } from '../lib/days.js';
 import { isIcsStory } from '../lib/ics.js';
@@ -39,15 +39,6 @@ const cardRead = (view, json) => (view === 'card' ? { full: true }
     : view === 'actions' ? { parts: ['actions', 'contain', 'enrich'] }
       : view === 'cards' && json ? { parts: CARD_PARTS }
         : { full: false });
-
-// (card) → its stored coverage check. An AI card carries its own; a hand-written card's rides on its
-// manifest story rows (lib/hype.js writes raw_iocs.hype.card_coverage), the newest one wins.
-async function coverageLookup(store) {
-  let handRows = [];
-  try { handRows = await store.getStories(CARDS.flatMap((c) => c.story_ids)); } catch { handRows = []; }
-  return (c) => c.source === 'ai' ? c.coverage || null
-    : handRows.filter((r) => c.story_ids.includes(r.id) && r.raw_iocs?.hype?.card_coverage).map((r) => r.raw_iocs.hype.card_coverage).sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)))[0] || null;
-}
 
 // CISA KEV, fetched at most hourly per instance; an empty result never replaces a good one
 let kevCache = { at: 0, map: new Map() };
