@@ -167,3 +167,39 @@ test('every structured call in lib/ is in that list', () => {
   }
   assert.deepEqual([...named].sort(), Object.keys(SENT).sort(), 'a new schemaName needs its schema added to SENT above');
 });
+
+// ---- the tiers on Claude Sonnet 5.6 (2026-12-22): its thinking is output, so caps and time reserves leave room for it ----
+
+test('deep and propose default to Claude Sonnet 5.6; an environment variable puts a tier back', async () => {
+  const { MODELS } = await import('../lib/llm.js');
+  const keep = { deep: process.env.LLM_MODEL_DEEP, propose: process.env.LLM_MODEL_PROPOSE, light: process.env.LLM_MODEL_LIGHT };
+  delete process.env.LLM_MODEL_DEEP; delete process.env.LLM_MODEL_PROPOSE; delete process.env.LLM_MODEL_LIGHT;
+  try {
+    assert.equal(MODELS.deep(), 'claude-sonnet-5-6'); assert.equal(MODELS.propose(), 'claude-sonnet-5-6'); assert.equal(MODELS.light(), 'claude-haiku-5-5');
+    for (const m of [MODELS.deep(), MODELS.propose(), MODELS.light()]) assert.ok(PRICES[m], `${m} has a price row`);
+    process.env.LLM_MODEL_DEEP = 'claude-sonnet-5-5'; process.env.LLM_MODEL_PROPOSE = 'claude-opus-5-6';
+    assert.equal(MODELS.deep(), 'claude-sonnet-5-5'); assert.equal(MODELS.propose(), 'claude-opus-5-6');
+  } finally {
+    for (const [k, v] of [['LLM_MODEL_DEEP', keep.deep], ['LLM_MODEL_PROPOSE', keep.propose], ['LLM_MODEL_LIGHT', keep.light]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+test('output caps and time reserves leave room for the thinking of the deep and propose calls', async () => {
+  const { PROPOSAL_MAX_TOKENS, proposalCall } = await import('../lib/queries.js');
+  const { DRAFT_MAX_TOKENS } = await import('../lib/carddraft.js');
+  assert.ok(PROPOSAL_MAX_TOKENS >= 24000 && DRAFT_MAX_TOKENS >= 16000, 'the largest proposal answer measured on Sonnet 5.6 was 13,696 tokens');
+  const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.ok(src('lib/carddraft.js').includes("schemaName: ics ? 'card_draft_ics' : 'card_draft', maxTokens: DRAFT_MAX_TOKENS }"), 'both draft schemas use the cap');
+  assert.ok(src('lib/queries.js').includes("schemaName: 'proposal', maxTokens: PROPOSAL_MAX_TOKENS }"));
+  assert.equal(typeof proposalCall, 'function');
+  // no deep or propose call is capped under 8000 (a light call on Haiku may be: it does not think by default)
+  for (const f of ['lib/actions.js', 'lib/carddraft.js', 'lib/queries.js', 'lib/extract.js']) {
+    for (const m of src(f).matchAll(/maxTokens: (\d+)/g)) assert.ok(Number(m[1]) >= 8000, `${f}: maxTokens ${m[1]}`);
+  }
+  // the batch plan's memory is per model (lib/batchmode.js): both stores hand it the model of the last finished job
+  assert.ok(src('lib/db.js').includes(".select('outcome,finished_at,model,grammarless:payload->grammarless,batch_error:payload->batch_error')"));
+  assert.ok(src('lib/store-memory.js').includes('model: j.model ?? null'));
+  // a live proposal with its correction turn: two calls of up to 72 s each were measured
+  assert.match(src('lib/pipeline.js'), /const QUERY_RESERVE_MS = 170_000;/);
+  assert.match(src('lib/jobs.js'), /const LIVE_RESERVE_MS = \{ proposal: 170_000, card_draft: 150_000 \};/);
+});

@@ -46,4 +46,8 @@ test('parseJsonText tolerates fences and surrounding prose', () => {
   assert.deepEqual(parseJsonText('```json\n{"a":1}\n```'), { a: 1 });
   assert.deepEqual(parseJsonText('Sure. {"a":{"b":[1,2]}} Done.'), { a: { b: [1, 2] } });
   assert.equal(parseJsonText('no json here'), null);
+  // several objects in a row (Claude Sonnet 5.6 without a grammar wrote an empty skeleton, then the record): the last one
+  assert.deepEqual(parseJsonText('{"title":"x","contain":[]}{"title":"x","contain":["a } in a string","b \\" {"]}'), { title: 'x', contain: ['a } in a string', 'b " {'] });
+  assert.deepEqual(parseJsonText('{"a":1}\n\n{"a":2}\n{"a":3}'), { a: 3 });
+  assert.equal(parseJsonText('{"a": nope}'), null);
 });

@@ -1294,6 +1294,14 @@ test('batched: a schema the batch answers with an error the grammar does not exp
   const b = await s2.insertJob({ kind: 'card_draft', batch_id: 'b', custom_id: 'card_draft_ics-1', payload: { grammarless: true } });
   await s2.updateJob(b.id, { status: 'done', finished_at: new Date().toISOString(), payload: { grammarless: true, batch_error: 'invalid_request_error: The compiled grammar is too large' } });
   assert.deepEqual(await batchPlan(s2, 'card_draft_ics'), { grammarless: true, live: true });
+  // what a job learned is about the model it ran on: after the tier moves to another model the plan starts plain
+  const s3 = memoryStore();
+  await s3.insertJob({ kind: 'card_draft', custom_id: 'card_draft-9', model: 'claude-sonnet-5-5', status: 'done', finished_at: new Date().toISOString(), outcome: 'landed', payload: { grammarless: true } });
+  assert.deepEqual(await batchPlan(s3, 'card_draft'), { grammarless: false, live: false }, 'Sonnet 5.5 refused the grammar; the deep tier is on another model now');
+  process.env.LLM_MODEL_DEEP = 'claude-sonnet-5-5';
+  try { assert.deepEqual(await batchPlan(s3, 'card_draft'), { grammarless: true, live: false }, 'the same model again: its memory holds'); } finally { delete process.env.LLM_MODEL_DEEP; }
+  await s3.insertJob({ kind: 'card_draft', custom_id: 'card_draft-10', status: 'done', finished_at: new Date(Date.now() + 1000).toISOString(), created_at: new Date(Date.now() + 1000).toISOString(), outcome: 'landed', payload: { grammarless: true } });
+  assert.deepEqual(await batchPlan(s3, 'card_draft'), { grammarless: true, live: false }, 'a job row with no model recorded is believed as before');
   s2.lastFinishedJob = async () => { throw new Error('column does not exist'); };
   assert.deepEqual(await batchPlan(s2, 'card_draft'), { grammarless: false, live: false }, 'a read that fails changes nothing');
 });
