@@ -290,7 +290,9 @@ the IP address, and neither is stored; a confirmation line also gives the confir
 that link is opened does it get mail: a copy of the daily read each morning (sent right after the
 operator's, once per run; the operator's own address is skipped), one message per new verdict card
 (an AI card at its first publication, a hand-written card when the sweep first sees it in the
-manifest and its as-of date is within three days), and one when a published AI card is re-issued
+manifest and its as-of date is within three days; a card with a brief story keeps the mark on its
+story row, and one with none in a `card_checks` row named `ANN-<slug>`, inserted before the mail so
+that it goes out once), and one when a published AI card is re-issued
 for a major fact (a KEV listing, a fix version, a vendor-stated behavior, a material development),
 never more than one mail per card a UTC day, each with an unsubscribe link and `List-Unsubscribe` headers, one-click
 included. Opening the unsubscribe link shows a page with one button and changes nothing: mail

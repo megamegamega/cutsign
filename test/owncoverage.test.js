@@ -59,7 +59,9 @@ test('a story-less card gets the daily check, for its own CVEs, kept in a row of
   const before = net.calls.length;
   const c2 = await coverageOnlySweep(store, { fetchImpl: net, now: NOW + 3600_000 });
   assert.equal(c2.coverage_checked, 0); assert.equal(net.calls.length, before, 'a quiet sweep fetches nothing');
-  assert.equal(out.discord.length, 0, 'a first check has nothing to compare with and says nothing');
+  // (the sweep also announces a new card with no story to subscribers, lib/subscribe.js: that line is not about coverage)
+  const said = () => out.discord.filter((l) => !l.includes('announced to subscribers'));
+  assert.equal(said().length, 0, 'a first check has nothing to compare with and says nothing');
   // the stored check is what the next one is compared with: a lane it calls published, and the sources no longer do, is said
   const moved = ownRows(store).find((r) => r.slug === COVERAGE_ROW + OWN[0].slug);
   const lane = moved.state.lanes.find((l) => l.status === 'nothing found');
@@ -71,7 +73,7 @@ test('a story-less card gets the daily check, for its own CVEs, kept in a row of
   for (const r of ownRows(store)) assert.ok(r.state.checked_at > first.find((x) => x.slug === r.slug).state.checked_at, `${r.slug} re-checked`);
   assert.equal(moved.state.lanes.find((l) => l.id === lane.id).status, 'nothing found');
   assert.deepEqual(out.discord.filter((l) => l.startsWith('Cutsign ▣ coverage changed for card')).map((l) => l.split('\n')[0]), [`Cutsign ▣ coverage changed for card ${OWN[0].slug}:`]);
-  assert.ok(out.discord[0].endsWith(`/cards/${OWN[0].slug}.html`));
+  assert.ok(said()[0].endsWith(`/cards/${OWN[0].slug}.html`));
   assert.equal(ownRows(store).length, OWN.length, 'the same rows, rewritten');
 });
 
