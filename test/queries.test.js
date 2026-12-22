@@ -7,7 +7,7 @@ import { memoryStore } from '../lib/store-memory.js';
 import { intake } from '../lib/intake.js';
 import { driveRuns, advanceRun } from '../lib/pipeline.js';
 import { buildDigestData, renderHtml } from '../lib/render.js';
-import { generateQueries, finishProposals, storyTelemetryKeys, buildProposeInput, queryLiterals, eligible } from '../lib/queries.js';
+import { generateQueries, finishProposals, storyTelemetryKeys, buildProposeInput, queryLiterals, eligible, PROPOSAL_MAX_TOKENS } from '../lib/queries.js';
 import { lintSpl, lintEsql } from '../lib/lint.js';
 import { fixtureMessage, fakeFetch, installFakeLLM, installFakeBatch, defaultResponder, captureOutputs, NETSCALER_EXTRACTION } from './helpers.js';
 import { collectJobs } from '../lib/jobs.js';
@@ -215,6 +215,8 @@ test('stage queried, batched: the proposal is submitted at half price, the brief
   assert.equal(proposalJobs(store).length, 1); assert.equal(proposalJobs(store)[0].status, 'pending'); assert.equal(proposalJobs(store)[0].run_id, run.id);
   const p = fake.submitted.find((s) => s.custom_id.startsWith('proposal')).params;
   assert.equal(p.model, 'claude-sonnet-5-5'); assert.equal(p.output_config.effort, 'high'); assert.ok(p.output_config.format);
+  // room for the thinking as well as the answer: at 6000 an answer was cut off, billed and lost (measured 2026-12-22)
+  assert.equal(p.max_tokens, PROPOSAL_MAX_TOKENS); assert.ok(PROPOSAL_MAX_TOKENS >= 16000);
   assert.equal(p.system[0].cache_control.type, 'ephemeral'); assert.ok(!('fallbacks' in p) && !('betas' in p));
   assert.equal(run.counts.proposals_pending, 1); assert.equal(run.counts.proposals, 0);
   const line = out.discord.find((l) => l.startsWith('Cutsign ✔'));
