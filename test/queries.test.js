@@ -80,6 +80,20 @@ test('finishProposals drops what the rules forbid and lists the reason', () => {
   bad({ shape: 'single_source' }, /single_source needs exactly one stage/);
   bad({ join: null }, /needs two or more stages and a join/);
   bad({ splunk: 'index=<entra_signin> appId="99999999-9999-4999-8999-999999999999" | stats count' }, /literal not in the story record/);
+  // an indicator the record prints defanged, as its source did, is searched for by its real value: that is the record's own literal
+  const fanged = { ...record, iocs: [{ type: 'ipv4', value: '203.0.113[.]7' }, { type: 'domain', value: 'bad[.]example[dot]test' }, { type: 'url', value: 'hxxps[://]cdn(.)example.test[/]drop' }] };
+  const withIocs = (over) => finishProposals(PROPOSAL(over), { record: fanged, model: 'm', model_tier: 'propose', cost: 0.1 });
+  const ipHunt = (ip) => ({ splunk: `index=<entra_signin> appId="${APPIDS[0]}" src_ip="${ip}" | join type=inner appId [ search index=<m365_ual> Operation=MailItemsAccessed | rename ClientAppId as appId | fields appId ] | table _time appId` });
+  assert.equal(withIocs(ipHunt('203.0.113.7')).proposals.length, 1, JSON.stringify(withIocs(ipHunt('203.0.113.7')).dropped));
+  assert.equal(withIocs(ipHunt('203.0.113.7')).proposals[0].params.p1, '203.0.113.7', 'and it is listed as a parameter');
+  assert.equal(withIocs({ elastic: `FROM <entra_signin> | WHERE appId == "${APPIDS[0]}" AND dns.question.name == "bad.example.test" | LOOKUP JOIN <m365_ual> ON appId | KEEP appId` }).proposals.length, 1);
+  assert.equal(withIocs({ elastic: `FROM <entra_signin> | WHERE appId == "${APPIDS[0]}" AND url.full == "https://cdn.example.test/drop" | LOOKUP JOIN <m365_ual> ON appId | KEEP appId` }).proposals.length, 1);
+  // the form the record prints stays allowed too (a published pattern can carry brackets of its own)
+  const pattern = { ...record, samples: [{ kind: 'sample', raw: 'process.name matches svc[.]host' }] };
+  assert.equal(finishProposals(PROPOSAL({ elastic: `FROM <entra_signin> | WHERE appId == "${APPIDS[0]}" AND process.name RLIKE "svc[.]host" | LOOKUP JOIN <m365_ual> ON appId | KEEP appId` }), { record: pattern, model: 'm', model_tier: 'propose', cost: 0 }).proposals.length, 1);
+  // an address the record prints in no form is still refused, and so is the real value when the record has no such indicator
+  assert.ok(withIocs(ipHunt('203.0.113.8')).dropped[0].reasons.some((x) => /IP literal not in the story: 203\.0\.113\.8/.test(x)));
+  assert.ok(run(ipHunt('203.0.113.7')).dropped[0].reasons.some((x) => /IP literal not in the story/.test(x)));
   // a literal the model used but forgot to list is added to params rather than dropped
   const r = run({ params: [] });
   assert.equal(r.proposals.length, 1); assert.deepEqual(r.proposals[0].params, { p1: APPIDS[0] });
