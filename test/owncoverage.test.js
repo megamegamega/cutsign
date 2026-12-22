@@ -12,6 +12,7 @@ import { coverageOnlySweep } from '../lib/hype.js';
 import { CARDS, activeCards, storylessCard, coverageLookup, COVERAGE_ROW } from '../lib/cards.js';
 import { DIGEST_ROW } from '../lib/cardchecks.js';
 import { RECHECK_MS } from '../lib/coverage.js';
+import { namedProducts, serviceProtocols } from '../lib/exposure.js';
 import { captureOutputs } from './helpers.js';
 
 const NOW = Date.parse('2026-12-22T15:00:00Z');
@@ -54,6 +55,9 @@ test('a story-less card gets the daily check, for its own CVEs, kept in a row of
     assert.ok(cov.lanes.length > 5, `${card.slug}: the vendor lanes were asked`);
     const shodan = cov.exposure.items.filter((i) => i.engine === 'shodan').map((i) => i.query);
     assert.ok(shodan.includes(`vuln:${card.cves[0]}`), `${card.slug}: the exposure block carries a Shodan query for its lead CVE`);
+    // the card's own summary and title reach the block: the software its prose names, and the port of a network service it is about
+    if (!cov.exposure.products.length) for (const n of namedProducts({ title: card.title, context: card.summary })) assert.ok(shodan.includes(`product:"${n}"`), `${card.slug}: a product query for ${n}`);
+    for (const p of serviceProtocols(card.title)) for (const port of p.ports) assert.ok(shodan.includes(`port:${port}`), `${card.slug}: port ${port} for ${p.name}`);
   }
   // nothing is stale an hour on; a day on, every one is asked again and its last check is handed on
   const before = net.calls.length;

@@ -262,10 +262,20 @@ products or the card text change; the call's cost rides on the sweep's cost line
 search's facets also include `http.title`, and the per-card Shodan budget is 20 calls.
 
 **Without an NVD CPE**, the exposure block falls back to the name the campaign gives the software
-(from the card's title, never an actor or malware name): a `product:` and an `http.component:`
+(from the card's title, never an actor or malware name; a plain first word of the title counts
+only when a hand-written card's own summary uses it as a name, "Samba 4.25.4"): a `product:` and an `http.component:`
 query per name, plus the Censys form, each carrying the card's own affected-version text, so a
 card is not blind to its product while NVD catches up; NVD's rows replace them at the re-check
 that finds the configuration.
+
+**A flaw in a network service** (the card has a CVE, and its title, named software or affected
+lines name SMB/Samba, RDP, SSH, Telnet, FTP or SMTP: `SERVICE_PROTOCOLS` in `lib/exposure.js`)
+also gets a `protocol` row for the service's port (`port:445` and `port:139` for Samba), at most
+three ports a card. Shodan tags a CVE only once it fingerprints the fixed versions, so a new
+flaw's `vuln:` rows read 0 for days; the port and the reader's scope answer "which of ours offers
+this service to the internet" at once. Like the industrial rows it counts everyone speaking the
+protocol and is never a card's headline number. A passing mention in a story ("moved over SMB")
+adds nothing.
 
 **Circling back** (`lib/update.js`). A story that is thin on its day (the brief named it, no source
 text was readable) is the one that develops later, so three things keep it in view. Every quick-read

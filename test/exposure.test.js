@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nvdCpes, productName, exposureQueries, exposureTable, namedProducts, countHtml, SCOPE_NOTE, icsProtocols, ICS_PROTOCOLS, MAX_PROTOCOLS } from '../lib/exposure.js';
+import { nvdCpes, productName, exposureQueries, exposureTable, namedProducts, countHtml, SCOPE_NOTE, icsProtocols, ICS_PROTOCOLS, MAX_PROTOCOLS, serviceProtocols, SERVICE_PROTOCOLS, MAX_SERVICE_PORTS } from '../lib/exposure.js';
 
 const CVE = 'CVE-2026-424242';
 const nvd = (cpeMatch) => ({ vulnerabilities: [{ cve: { id: CVE, configurations: [{ nodes: [{ operator: 'OR', cpeMatch }] }] } }] });
@@ -128,6 +128,70 @@ test('namedProducts: version numbers in an affected line are the range, not the 
   assert.deepEqual(namedProducts({ title: 'Node-RED HTTP missing-auth flaw CVE-2026-58115 exploited' }), ['Node-RED']);
   assert.deepEqual(namedProducts({ title: 'Linux kernel IPv4 TCP use-after-free CVE-2026-33096 exploited on Rocky Linux hosts' }), []);
   assert.deepEqual(namedProducts({ title: 'Synology warns of C3RB3R ransomware on NAS devices running Synology DSM', exclude: ['C3RB3R'] }), ['Synology DSM']);
+});
+
+test('namedProducts: a plain first word of the title is the software when the card\'s own prose uses it as a name', () => {
+  const title = 'Samba December fixes: no-login memory leak on every server, domain takeover on AD domain controllers';
+  assert.deepEqual(namedProducts({ title }), [], 'the title alone: capitalised for being first');
+  assert.deepEqual(namedProducts({ title, context: 'Samba 4.25.4 / 4.24.11 fix 15 flaws.' }), ['Samba'], 'followed by a version number');
+  assert.deepEqual(namedProducts({ title, context: 'The reporters showed Samba it could be reached without a login.' }), ['Samba'], 'capitalised in the middle of a sentence');
+  assert.deepEqual(namedProducts({ title, context: 'Fixes are out. Samba says the leak needs no login.' }), [], 'capitalised only where a sentence starts: no evidence');
+  assert.deepEqual(namedProducts({ title, context: 'The fix is in SambaCry-era code and in a Samba-based appliance.' }), [], 'part of another word is not the word');
+  assert.deepEqual(namedProducts({ title: 'Gotenberg CVE-2026-42589 RCE reportedly exploited', context: 'Attackers reach Gotenberg through its conversion endpoint.' }), ['Gotenberg']);
+  assert.deepEqual(namedProducts({ title: 'Thousands of routers hijacked', context: 'There are thousands of them. Thousands more are unpatched.' }), [], 'the same word in lower case, or opening a sentence, is no evidence');
+  assert.deepEqual(namedProducts({ title: 'Thousands of routers hijacked' }), [], 'a joining word after it does not make a plain first word a phrase');
+  assert.deepEqual(namedProducts({ title: 'Bank of the West portal breached' }), ['Bank of the West'], 'a joining word inside a phrase still joins it');
+  // a stop word, a vendor alone and a platform stay out whatever the prose does
+  assert.deepEqual(namedProducts({ title: 'Attackers probe servers', context: 'the Attackers 2.0 crew' }), []);
+  assert.deepEqual(namedProducts({ title: 'Cisco fixes a flaw', context: 'a flaw Cisco 1.2 fixed' }), []);
+  assert.deepEqual(namedProducts({ title: 'Linux fixes a flaw', context: 'the Linux 6.12 tree' }), []);
+  // a name with regex characters in it is matched as text
+  assert.deepEqual(namedProducts({ title: 'Notepad++ update fixes a hijack', context: 'a signed Notepad++ 8.9 installer' }), ['Notepad++']);
+  assert.deepEqual(namedProducts({ title: 'Notepad++ update fixes a hijack', context: 'a signed Notepadxx 8.9 installer' }), []);
+});
+
+test('serviceProtocols: the network service a campaign\'s wording names, by the table, never more than three ports', () => {
+  const ids = (t) => serviceProtocols(t).map((p) => `${p.id}:${p.ports.join('+')}`);
+  assert.deepEqual(ids('Samba December fixes: no-login memory leak'), ['smb:445+139']);
+  assert.deepEqual(ids('Windows SMBv3 client flaw'), ['smb:445+139']);
+  assert.deepEqual(ids('OpenSSH SSHole exploited on musl Linux'), ['ssh:22']);
+  assert.deepEqual(ids('libssh authentication bypass'), ['ssh:22']);
+  assert.deepEqual(ids('Remote Desktop Services use-after-free'), ['rdp:3389']);
+  assert.deepEqual(ids('GNU inetutils telnetd authentication bypass'), ['telnet:23']);
+  assert.deepEqual(ids('ProFTPD mod_copy flaw'), ['ftp:21']);
+  assert.deepEqual(ids('Exim SMTP smuggling'), ['smtp:25']);
+  // a word that only contains one, a web product with one in its name, a tunnel, a client library: nothing
+  for (const t of ['Sambanova appliance flaw', 'Remote Desktop Gateway flaw', 'SSH key stolen from a build server', 'FTP credentials reused', 'Postfixer plugin', 'Drupal Commerce Core access bypass', 'smb share abused by ransomware'])
+    assert.deepEqual(ids(t), [], t);
+  // the cap is on ports: SMB's two leave room for one more service, not two
+  assert.deepEqual(ids('Samba, OpenSSH, telnetd and Exim on one appliance'), ['smb:445+139', 'ssh:22']);
+  assert.equal(serviceProtocols(SERVICE_PROTOCOLS.map((p) => p.name).join(' ') + ' Samba OpenSSH Telnet ProFTPD Exim RDP').reduce((n, p) => n + p.ports.length, 0), MAX_SERVICE_PORTS);
+  assert.ok(SERVICE_PROTOCOLS.every((p) => p.ports.length && p.ports.every((n) => Number.isInteger(n) && n > 0 && n < 65536)) && new Set(SERVICE_PROTOCOLS.flatMap((p) => p.ports)).size === SERVICE_PROTOCOLS.flatMap((p) => p.ports).length);
+});
+
+test('exposureQueries: a flaw in a network service gets that service\'s port, last; only with a CVE, only from what the campaign calls the software', () => {
+  const title = 'Samba December fixes: no-login memory leak on every server';
+  const ex = exposureQueries({ cves: [CVE], named: ['Samba'], title });
+  assert.deepEqual(ex.items.map((i) => [i.engine, i.kind, i.for, i.query]), [
+    ['shodan', 'cve', CVE, `vuln:${CVE}`], ['shodan', 'named', 'named:samba', 'product:"Samba"'], ['shodan', 'named', 'named:samba', 'http.component:"Samba"'],
+    ['censys', 'named', 'named:samba', 'host.services: (software.product = "Samba")'], ['shodan', 'protocol', 'SMB', 'port:445'], ['shodan', 'protocol', 'SMB', 'port:139']]);
+  assert.deepEqual(ex.protocols, ['smb']);
+  const port = ex.items.at(-2);
+  assert.match(port.note, /not a count of vulnerable servers/); assert.match(port.note, /net:<your_ranges>/); assert.equal(port.url, 'https://www.shodan.io/search?query=port%3A445');
+  assert.ok(!/control-system/.test(port.note), 'not the industrial wording');
+  assert.match(ex.note, /NVD has not published CPE/, 'the block\'s own note is unchanged');
+  // read from the title, the named software and the affected lines
+  assert.deepEqual(exposureQueries({ cves: [CVE], named: ['OpenSSH'], title: 'A pre-auth flaw exploited' }).protocols, ['ssh']);
+  assert.deepEqual(exposureQueries({ cves: [CVE], affected: ['Exim before 4.99.1'], title: 'A mail server flaw exploited' }).protocols, ['smtp']);
+  // never without a CVE, and never from the story text an industrial card is read by
+  assert.equal(exposureQueries({ cves: [], named: ['Samba'], title }).items.length, 0);
+  const passing = exposureQueries({ cves: [CVE], title: 'Widget Server flaw exploited', icsText: 'the intruders then moved over SMB and RDP' });
+  assert.ok(!('protocols' in passing) && passing.items.every((i) => i.kind !== 'protocol'));
+  // an industrial campaign that also names a service: both, services first, and a full block keeps room for all of them
+  const many = Array.from({ length: 4 }, (_, n) => ({ part: 'a', vendor: `v${n}`, product: `p${n}`, cpe23: `cpe:2.3:a:v${n}:p${n}`, ranges: [] }));
+  const full = exposureQueries({ cves: [CVE, 'CVE-2026-424243', 'CVE-2026-424244'], cpes: many, title: 'Samba flaw on Modbus gateways', ics: true, icsText: 'Modbus gateway flaw exploited' });
+  assert.equal(full.items.length, 16); assert.deepEqual(full.items.slice(-3).map((i) => i.query), ['port:445', 'port:139', 'port:502']); assert.deepEqual(full.protocols, ['smb', 'modbus']);
+  assert.match(exposureTable(ex), /<pre style="margin:4px 0">port:445<\/pre>/);
 });
 
 test('icsProtocols: the protocols a campaign names, else the general five when it speaks of controllers at large, else none', () => {

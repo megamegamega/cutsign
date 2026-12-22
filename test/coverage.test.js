@@ -120,6 +120,14 @@ test('checkCoverage: every lane answers with an honest status; feeds match the C
   assert.equal(net.calls.filter((u) => u.includes('api.shodan.io')).length, 0);
 });
 
+test('checkCoverage: the card\'s title reaches the exposure block, so a flaw in a network service gets its port rows', async () => {
+  // nothing but the title names the service here
+  const cov = await checkCoverage({ cves: [CVE], title: 'Samba December fixes: no-login memory leak on every server', fetchImpl: fakeNet({ nvd: false }), githubToken: '', ...quick });
+  assert.deepEqual(cov.exposure.items.filter((i) => i.kind === 'protocol').map((i) => i.query), ['port:445', 'port:139']);
+  const plain = await checkCoverage({ cves: [CVE], named: ['Widgetry'], title: 'Widgetry flaw exploited', summaryText: 'the intruders then moved over SMB', fetchImpl: fakeNet({ nvd: false }), githubToken: '', ...quick });
+  assert.ok(plain.exposure.items.every((i) => i.kind !== 'protocol'), 'a passing mention in the summary adds nothing');
+});
+
 test('checkCoverage: exposureCves narrows the exposure rows to the CVEs a hand card declares; the lanes still cover the thread', async () => {
   const cov = await checkCoverage({ cves: [CVE], exposureCves: [], fetchImpl: fakeNet(), githubToken: '', ...quick });
   assert.ok(cov.lanes.some((l) => l.id === `nvd:${CVE}` && l.status === 'published'), 'NVD still checked for the thread CVE');
